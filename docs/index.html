@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom Bank Demo</title>
+  <style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f2f5f9; color: #1c2733; }
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 24px; background: #12355b; color: #fff; }
+header h1 { font-size: 20px; margin: 0; }
+.banner { font-size: 12px; background: #ffd166; color: #333; padding: 3px 8px; border-radius: 10px; }
+#userbox { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+main { max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+.card { background: #fff; border-radius: 8px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.12); margin-bottom: 16px; }
+h2 { margin-top: 0; font-size: 18px; }
+label { display: block; margin: 10px 0; font-size: 14px; }
+input, select, textarea { display: block; width: 100%; max-width: 360px; padding: 8px; margin-top: 4px; border: 1px solid #b7c2cf; border-radius: 4px; font-size: 14px; }
+input[type=checkbox] { display: inline; width: auto; }
+button { padding: 8px 14px; border: 0; border-radius: 4px; background: #1f6feb; color: #fff; cursor: pointer; font-size: 14px; }
+button.secondary { background: #6b7a8c; }
+button.danger { background: #c0392b; }
+button.small { padding: 4px 8px; font-size: 12px; }
+button:hover { filter: brightness(1.1); }
+#msg { max-width: 1000px; margin: 12px auto 0; padding: 0 16px; min-height: 0; }
+#msg .ok, #msg .err { padding: 10px 14px; border-radius: 6px; font-size: 14px; }
+#msg .ok { background: #d9f2e1; color: #145a2c; border: 1px solid #9fd5b0; }
+#msg .err { background: #fde0dd; color: #8a1c10; border: 1px solid #f0aaa3; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+nav button { background: #dce4ee; color: #1c2733; }
+nav button.active { background: #12355b; color: #fff; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e3e8ee; }
+th { background: #eef2f7; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.accounts { display: flex; gap: 14px; flex-wrap: wrap; }
+.acct { background: #fff; border-radius: 8px; padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.12); min-width: 280px; }
+.acct .no { font-family: monospace; font-size: 13px; color: #55657a; }
+.acct .bal { font-size: 26px; font-weight: 600; margin-top: 6px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.hidden { display: none !important; }
+.hint { font-size: 12px; color: #667; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #e3e8ee; }
+.tag.COMPLETED { background: #d9f2e1; } .tag.FAILED { background: #fde0dd; } .tag.flag { background: #ffe3b0; }
+
+/* ---------- Responsive: phones and small tablets ---------- */
+@media (max-width: 760px) {
+  header { padding: 10px 14px; gap: 8px; }
+  header h1 { font-size: 17px; }
+  .banner { font-size: 11px; }
+  #userbox { width: 100%; margin-left: 0; justify-content: space-between; }
+  main { margin: 14px auto; padding: 0 10px; }
+  #msg { padding: 0 10px; }
+  .card { padding: 14px; border-radius: 10px; }
+  h2 { font-size: 16px; }
+  input, select, textarea { max-width: 100%; font-size: 16px; } /* 16px stops iOS zoom-on-focus */
+  button { padding: 10px 14px; }
+  nav { gap: 6px; }
+  nav button { flex: 1 1 auto; min-width: calc(50% - 6px); }
+  .acct { min-width: 100%; }
+  .acct .bal { font-size: 22px; }
+  .row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .row > * { width: 100%; }
+  /* let wide tables scroll sideways instead of breaking the layout */
+  #panel { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { font-size: 12px; min-width: 520px; }
+  th, td { padding: 6px 6px; white-space: nowrap; }
+}
+
+/* two-column login / sign-up layout (FR-01 + self sign-up) */
+.authgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.authgrid .card{margin-bottom:0}
+@media (max-width:760px){.authgrid{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body>
+  <header>
+    <h1>Classroom Bank Demo</h1>
+    <span class="banner">Teaching demo. Fictional data only, no real money.</span>
+    <div id="userbox" class="hidden">
+      <span id="who" data-testid="who"></span>
+      <button id="logoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <main>
+    <section id="loginView" class="authgrid">
+      <div class="card">
+        <h2>Log in</h2>
+        <form id="loginForm" autocomplete="off">
+          <label>Username <input id="username" name="username" type="text" maxlength="100" required></label>
+          <label>Password <input id="password" name="password" type="password" maxlength="200" required></label>
+          <button id="loginBtn" type="submit">Log in</button>
+        </form>
+        <p class="hint">Sample users: customer1, teller1, manager1, admin1, auditor1. The classroom password is in the README.</p>
+      </div>
+
+      <div class="card">
+        <h2>Create an account</h2>
+        <form id="registerForm" autocomplete="off">
+          <label>Username <input id="r_username" name="r_username" type="text" maxlength="50" required></label>
+          <label>Password (min 8) <input id="r_password" name="r_password" type="password" maxlength="72" required></label>
+          <label>Full name <input id="r_full" name="r_full" type="text" maxlength="200" required></label>
+          <label>Email (optional) <input id="r_email" name="r_email" type="email" maxlength="255"></label>
+          <button id="registerBtn" type="submit">Create account</button>
+        </form>
+        <p class="hint">Self sign-up always creates a CUSTOMER with one account at 0.00 EGP. Staff roles are assigned by the administrator.</p>
+      </div>
+    </section>
+
+    <section id="appView" class="hidden">
+      <nav id="tabs"></nav>
+      <div id="panel"></div>
+    </section>
+  </main>
+  <script>
+/* ============================================================================
+ *  ONLINE DEMO ONLY — in-browser mock of the Bank Demo REST API
+ * ----------------------------------------------------------------------------
+ *  This file is NOT part of the Spring Boot application. The real project runs
+ *  on Java + MySQL (see ../README.md). Vercel cannot run a stateful JVM with a
+ *  MySQL database, so this static demo reproduces the SAME REST contract in the
+ *  browser, with the SAME seed rows taken from db/bank_system_sample.sql:
+ *
+ *    users       5 rows   (customer1, teller1, manager1, admin1, auditor1)
+ *    accounts    3 rows   (5000.00 / 3000.00 / 10000.00 EGP)
+ *    transactions 5 rows  (4 COMPLETED + 1 FAILED)
+ *    audit_log   2 rows
+ *    fraud_flags 1 row
+ *    daily_reports 1 row
+ *
+ *  Password for every sample user: Demo@1234
+ *  State is kept in sessionStorage, so a browser tab behaves like a session.
+ *  Everything here is fictional; no real banking, no network calls.
+ * ========================================================================== */
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'bankdemo.state.v1';
+  var SESSION_MS = 10 * 60 * 1000;        // NFR-04: 10 minutes idle
+  var MAX_FAILED = 3;                     // FR-02
+  var LOCK_MS = 15 * 60 * 1000;           // FR-02 lock window
+  var FRAUD_THRESHOLD = 1000.00;          // FR-12 default
+
+  // ---- seed, copied from the sample schema ---------------------------------
+  function seed() {
+    return {
+      seq: { user: 5, account: 3, tx: 5, audit: 2, flag: 1, report: 1 },
+      users: [
+        { id: 1, username: 'customer1', password: 'Demo@1234', fullName: 'Ahmed Mohamed', email: 'ahmed@example.com', role: 'CUSTOMER', active: true, locked: false, failedLoginAttempts: 0, lockUntil: null },
+        { id: 2, username: 'teller1',   password: 'Demo@1234', fullName: 'Omar Ali', email: 'omar@example.com', role: 'TELLER', active: true, locked: false, failedLoginAttempts: 0, lockUntil: null },
+        { id: 3, username: 'manager1',  password: 'Demo@1234', fullName: 'Fatima Hassan', email: 'fatima@example.com', role: 'MANAGER', active: true, locked: false, failedLoginAttempts: 0, lockUntil: null },
+        { id: 4, username: 'admin1',    password: 'Demo@1234', fullName: 'System Administrator', email: 'admin@example.com', role: 'ADMIN', active: true, locked: false, failedLoginAttempts: 0, lockUntil: null },
+        { id: 5, username: 'auditor1',  password: 'Demo@1234', fullName: 'Compliance Officer', email: 'auditor@example.com', role: 'AUDITOR', active: true, locked: false, failedLoginAttempts: 0, lockUntil: null }
+      ],
+      accounts: [
+        { id: 1, accountNumber: 'EGP-001-1234567890', userId: 1, balance: 5000.00, currency: 'EGP', active: true },
+        { id: 2, accountNumber: 'EGP-002-0987654321', userId: 1, balance: 3000.00, currency: 'EGP', active: true },
+        { id: 3, accountNumber: 'EGP-003-5555555555', userId: 2, balance: 10000.00, currency: 'EGP', active: true }
+      ],
+      transactions: [
+        { id: 1, accountId: 1, amount: 1000.00, type: 'DEPOSIT', status: 'COMPLETED', description: 'Initial deposit', referenceId: null, failureReason: null, createdAt: '2026-11-18T00:19:40Z', createdBy: 1, ipAddress: '127.0.0.1' },
+        { id: 2, accountId: 1, amount: 500.00, type: 'WITHDRAW', status: 'COMPLETED', description: 'Cash withdrawal', referenceId: null, failureReason: null, createdAt: '2026-11-18T00:19:40Z', createdBy: 1, ipAddress: '127.0.0.1' },
+        { id: 3, accountId: 1, amount: 200.00, type: 'TRANSFER_OUT', status: 'COMPLETED', description: 'Transfer to EGP-002-0987654321', referenceId: 4, failureReason: null, createdAt: '2026-11-18T00:19:40Z', createdBy: 1, ipAddress: '127.0.0.1' },
+        { id: 4, accountId: 2, amount: 200.00, type: 'TRANSFER_IN', status: 'COMPLETED', description: 'Transfer from EGP-001-1234567890', referenceId: 3, failureReason: null, createdAt: '2026-11-18T00:19:40Z', createdBy: 1, ipAddress: '127.0.0.1' },
+        { id: 5, accountId: 1, amount: 10000.00, type: 'WITHDRAW', status: 'FAILED', description: 'Attempted large withdrawal', referenceId: null, failureReason: 'Insufficient funds. Available: 5500.00, Requested: 10000.00', createdAt: '2026-11-18T00:19:40Z', createdBy: 1, ipAddress: '127.0.0.1' }
+      ],
+      auditLog: [
+        { id: 1, transactionId: 1, action: 'INSERT', oldValues: null, newValues: '{"type": "DEPOSIT", "amount": 1000.0, "account_id": 1}', performedBy: 1, performedAt: '2026-11-18T00:19:40Z', ipAddress: '127.0.0.1' },
+        { id: 2, transactionId: 2, action: 'INSERT', oldValues: null, newValues: '{"type": "WITHDRAW", "amount": 500.0, "account_id": 1}', performedBy: 1, performedAt: '2026-11-18T00:19:40Z', ipAddress: '127.0.0.1' }
+      ],
+      fraudFlags: [
+        { id: 1, transactionId: 1, thresholdAmount: 1000.00, reviewed: false, reviewedBy: null, reviewedAt: null, notes: null, createdAt: '2026-11-18T00:19:40Z' }
+      ],
+      dailyReports: [
+        { id: 1, reportDate: '2026-11-18', totalDeposits: 1000.00, totalWithdrawals: 500.00, totalTransfers: 200.00, transactionCount: 4, generatedBy: 3, generatedAt: '2026-11-18T00:19:40Z', reportData: null }
+      ],
+      session: { userId: null, lastSeen: 0 }
+    };
+  }
+
+  // ---- tiny persistence ----------------------------------------------------
+  function load() {
+    try {
+      var raw = sessionStorage.getItem(STORE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) { /* ignore corrupt state */ }
+    return seed();
+  }
+  var db = load();
+  function save() { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(db)); } catch (e) {} }
+
+  // ---- helpers -------------------------------------------------------------
+  function nowIso() { return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'); }
+  function utcDay(iso) { return (iso || '').slice(0, 10); }
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function accountNo(id) { var a = db.accounts.filter(function (x) { return x.id === id; })[0]; return a ? a.accountNumber : null; }
+  function byNumber(n) { return db.accounts.filter(function (a) { return a.accountNumber === n; })[0]; }
+
+  function txView(t) {
+    return {
+      id: t.id, type: t.type, status: t.status, amount: t.amount,
+      accountNumber: accountNo(t.accountId), description: t.description,
+      referenceId: t.referenceId, createdAt: t.createdAt, createdBy: t.createdBy
+    };
+  }
+  function accView(a) {
+    return { id: a.id, accountNumber: a.accountNumber, balance: a.balance, currency: a.currency, active: a.active, userId: a.userId };
+  }
+  function userView(u) {
+    return { id: u.id, username: u.username, fullName: u.fullName, email: u.email, role: u.role, active: u.active, locked: u.locked, failedLoginAttempts: u.failedLoginAttempts };
+  }
+
+  function respond(status, body) {
+    return { status: status, body: body };
+  }
+  function err(status, message) {
+    var names = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 423: 'Locked' };
+    return respond(status, { status: status, error: names[status] || 'Error', message: message });
+  }
+
+  // ---- session (mirrors AuthInterceptor) -----------------------------------
+  function currentUser() {
+    var s = db.session;
+    if (!s.userId) return null;
+    if (Date.now() - s.lastSeen > SESSION_MS) { s.userId = null; save(); return null; }
+    s.lastSeen = Date.now(); save();
+    var u = db.users.filter(function (x) { return x.id === s.userId; })[0];
+    if (!u || !u.active) { s.userId = null; save(); return null; }
+    return u;
+  }
+
+  var ROLES = {
+    'GET /api/accounts/mine': ['CUSTOMER'],
+    'GET /api/accounts/search': ['TELLER', 'MANAGER', 'ADMIN'],
+    'POST /api/transactions/deposit': ['CUSTOMER', 'TELLER'],
+    'POST /api/transactions/withdraw': ['CUSTOMER', 'TELLER'],
+    'POST /api/transactions/transfer': ['CUSTOMER', 'TELLER'],
+    'GET /api/transactions': ['AUDITOR', 'MANAGER', 'ADMIN'],
+    'GET /api/reports/daily': ['MANAGER', 'ADMIN'],
+    'POST /api/reports/daily': ['MANAGER'],
+    'GET /api/fraud-flags': ['MANAGER', 'AUDITOR'],
+    'POST /api/fraud-flags/review': ['MANAGER'],
+    'GET /api/audit-log': ['AUDITOR', 'MANAGER'],
+    'GET /api/admin/users': ['ADMIN'],
+    'POST /api/admin/users': ['ADMIN'],
+    'PATCH /api/admin/users': ['ADMIN'],
+    'POST /api/admin/accounts': ['ADMIN']
+  };
+
+  function allow(method, path, user) {
+    var key = method + ' ' + path;
+    if (key.indexOf('POST /api/fraud-flags/') === 0 && /\/review$/.test(path)) key = 'POST /api/fraud-flags/review';
+    var roles = ROLES[key];
+    if (!roles) return null;   // no rule for this route = any logged-in role may call it
+    if (roles.indexOf(user.role) === -1) {
+      return 'Your role (' + user.role + ') is not allowed to do this';
+    }
+    return null;
+  }
+
+  // ---- money validation (FR-04 / FR-05 / NFR-11) ---------------------------
+  function cleanAmount(raw) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') return { error: 'Amount is required' };
+    var s = String(raw).trim();
+    if (!/^\d+(\.\d+)?$/.test(s)) return { error: 'Amount must be a number' };
+    var n = Number(s);
+    if (!isFinite(n) || n <= 0) return { error: 'Amount must be greater than 0' };
+    var dec = s.split('.')[1];
+    if (dec && dec.length > 2) return { error: 'Amount can have at most 2 decimal places' };
+    if (n > 9999999999999.99) return { error: 'Amount is too large' };
+    return { value: round2(n) };
+  }
+  function cleanNumber(n) {
+    if (!n || !/^[A-Za-z0-9-]{5,30}$/.test(String(n).trim())) return { error: 'Invalid account number format' };
+    return { value: String(n).trim() };
+  }
+
+  function recordTransaction(acc, amount, type, description, user, referenceId, status, failureReason) {
+    var t = {
+      id: ++db.seq.tx, accountId: acc.id, amount: amount, type: type,
+      status: status || 'COMPLETED', description: description, referenceId: referenceId || null,
+      failureReason: failureReason || null, createdAt: nowIso(), createdBy: user.id, ipAddress: '127.0.0.1'
+    };
+    db.transactions.push(t);
+    if (t.status === 'COMPLETED') {
+      db.auditLog.push({
+        id: ++db.seq.audit, transactionId: t.id, action: 'INSERT', oldValues: null,
+        newValues: JSON.stringify({ type: type, amount: amount, account_id: acc.id, status: t.status }),
+        performedBy: user.id, performedAt: nowIso(), ipAddress: '127.0.0.1'
+      });
+      if (type !== 'TRANSFER_IN' && amount >= FRAUD_THRESHOLD) {
+        db.fraudFlags.push({
+          id: ++db.seq.flag, transactionId: t.id, thresholdAmount: FRAUD_THRESHOLD,
+          reviewed: false, reviewedBy: null, reviewedAt: null, notes: null, createdAt: nowIso()
+        });
+      }
+    }
+    return t;
+  }
+
+  // ---- the API -------------------------------------------------------------
+  function handle(method, path, query, body) {
+    // ---- auth
+    if (method === 'POST' && path === '/api/auth/login') {
+      var uname = (body && body.username || '').trim();
+      var pass = (body && body.password) || '';
+      var u = db.users.filter(function (x) { return x.username === uname; })[0];
+      if (!u) return err(401, 'Invalid username or password');
+      if (u.locked) {
+        if (u.lockUntil && new Date(u.lockUntil).getTime() <= Date.now()) {
+          u.locked = false; u.failedLoginAttempts = 0; u.lockUntil = null;
+        } else {
+          return err(423, 'Account is locked after too many failed attempts. Contact an administrator.');
+        }
+      }
+      if (!u.active) return err(401, 'Invalid username or password');
+      if (u.password !== pass) {
+        u.failedLoginAttempts = (u.failedLoginAttempts || 0) + 1;
+        if (u.failedLoginAttempts >= MAX_FAILED) {
+          u.locked = true;
+          u.lockUntil = new Date(Date.now() + LOCK_MS).toISOString();
+          save();
+          return err(423, 'Account is locked after ' + MAX_FAILED + ' failed attempts.');
+        }
+        save();
+        return err(401, 'Invalid username or password');
+      }
+      u.failedLoginAttempts = 0; u.locked = false; u.lockUntil = null;
+      db.session = { userId: u.id, lastSeen: Date.now() };
+      save();
+      return respond(200, userView(u));
+    }
+
+    if (method === 'POST' && path === '/api/auth/logout') {
+      db.session = { userId: null, lastSeen: 0 }; save();
+      return respond(200, { message: 'Logged out' });
+    }
+
+    // everything below needs a live session
+    var user = currentUser();
+    if (!user) return err(401, 'Not logged in or session expired');
+
+    if (method === 'GET' && path === '/api/auth/me') return respond(200, userView(user));
+
+    var denied = allow(method, path, user);
+    if (denied) return err(403, denied);
+
+    // ---- FR-03
+    if (method === 'GET' && path === '/api/accounts/mine') {
+      return respond(200, db.accounts.filter(function (a) { return a.userId === user.id; })
+        .sort(function (x, y) { return x.id - y.id; }).map(accView));
+    }
+
+    // ---- FR-10
+    if (method === 'GET' && path === '/api/accounts/search') {
+      var q = (query.number || '').trim();
+      var found = byNumber(q);
+      return found ? respond(200, accView(found)) : err(404, 'Account not found');
+    }
+
+    // ---- FR-08 history
+    var mHist = path.match(/^\/api\/accounts\/([^/]+)\/transactions$/);
+    if (method === 'GET' && mHist) {
+      var accH = byNumber(decodeURIComponent(mHist[1]));
+      if (!accH) return err(404, 'Account not found');
+      if (user.role === 'CUSTOMER' && accH.userId !== user.id) return err(403, 'You can only view your own accounts');
+      var from = query.from || null, to = query.to || null;
+      if (from && to && to < from) return err(400, "'to' date is before 'from' date");
+      var rows = db.transactions.filter(function (t) {
+        if (t.accountId !== accH.id) return false;
+        var d = utcDay(t.createdAt);
+        if (from && d < from) return false;
+        if (to && d > to) return false;
+        return true;
+      }).sort(function (a, b) { return (b.createdAt + b.id).localeCompare(a.createdAt + a.id); });
+      return respond(200, rows.map(txView));
+    }
+
+    // ---- FR-03 single balance
+    var mAcc = path.match(/^\/api\/accounts\/([^/]+)$/);
+    if (method === 'GET' && mAcc) {
+      var acc1 = byNumber(decodeURIComponent(mAcc[1]));
+      if (!acc1) return err(404, 'Account not found');
+      if (user.role === 'CUSTOMER' && acc1.userId !== user.id) return err(403, 'You can only view your own accounts');
+      return respond(200, accView(acc1));
+    }
+
+    // ---- FR-04 deposit / FR-05 withdraw
+    if (method === 'POST' && (path === '/api/transactions/deposit' || path === '/api/transactions/withdraw')) {
+      var isDeposit = path.endsWith('deposit');
+      var amtR = cleanAmount(body && body.amount);
+      if (amtR.error) return err(400, amtR.error);
+      var numR = cleanNumber(body && body.accountNumber);
+      if (numR.error) return err(400, numR.error);
+      var acc2 = byNumber(numR.value);
+      if (!acc2) return err(404, 'Account not found');
+      if (user.role === 'CUSTOMER' && acc2.userId !== user.id) return err(403, 'You can only use your own accounts');
+      if (!acc2.active) return err(400, 'Account is not active');
+      var amt = amtR.value;
+      if (isDeposit) {
+        acc2.balance = round2(acc2.balance + amt);
+        var dt = recordTransaction(acc2, amt, 'DEPOSIT', (body.description || '').trim() || 'Deposit', user);
+        save();
+        return respond(200, { transaction: txView(dt) });
+      }
+      if (acc2.balance < amt) {
+        recordTransaction(acc2, amt, 'WITHDRAW', (body.description || '').trim() || 'Withdrawal', user, null, 'FAILED', 'Insufficient funds');
+        save();
+        return err(400, 'Insufficient funds');
+      }
+      acc2.balance = round2(acc2.balance - amt);
+      var wt = recordTransaction(acc2, amt, 'WITHDRAW', (body.description || '').trim() || 'Withdrawal', user);
+      save();
+      return respond(200, { transaction: txView(wt) });
+    }
+
+    // ---- FR-06 atomic transfer
+    if (method === 'POST' && path === '/api/transactions/transfer') {
+      var amtR2 = cleanAmount(body && body.amount);
+      if (amtR2.error) return err(400, amtR2.error);
+      var fR = cleanNumber(body && body.fromAccountNumber);
+      if (fR.error) return err(400, fR.error);
+      var tR = cleanNumber(body && body.toAccountNumber);
+      if (tR.error) return err(400, tR.error);
+      if (fR.value.toLowerCase() === tR.value.toLowerCase()) return err(400, 'Cannot transfer to the same account');
+      var src = byNumber(fR.value);
+      if (!src) return err(404, 'Source account not found');
+      var dst = byNumber(tR.value);
+      if (!dst) return err(400, 'Invalid recipient account');
+      if (user.role === 'CUSTOMER' && src.userId !== user.id) return err(403, 'You can only use your own accounts');
+      if (!src.active || !dst.active) return err(400, 'Account is not active');
+      if (src.currency !== dst.currency) return err(400, 'Currency mismatch');
+      if (src.balance < amtR2.value) return err(400, 'Insufficient funds');
+
+      // one "transaction": either both legs happen or nothing does (NFR-05)
+      var a2 = amtR2.value;
+      var srcBefore = src.balance, dstBefore = dst.balance;
+      var auditBefore = db.auditLog.length, txBefore = db.transactions.length, flagBefore = db.fraudFlags.length;
+      try {
+        src.balance = round2(src.balance - a2);
+        dst.balance = round2(dst.balance + a2);
+        var note = (body.description || '').trim();
+        var out = recordTransaction(src, a2, 'TRANSFER_OUT', 'Transfer to ' + dst.accountNumber + (note ? ': ' + note : ''), user);
+        var inn = recordTransaction(dst, a2, 'TRANSFER_IN', 'Transfer from ' + src.accountNumber + (note ? ': ' + note : ''), user, out.id);
+        out.referenceId = inn.id;
+        if (src.balance < 0) throw new Error('negative balance');
+      } catch (e) {
+        // roll back exactly like the DB transaction would
+        src.balance = srcBefore; dst.balance = dstBefore;
+        db.transactions.length = txBefore;
+        db.auditLog.length = auditBefore;
+        db.fraudFlags.length = flagBefore;
+        save();
+        return err(500, 'Unexpected server error. The operation was rolled back.');
+      }
+      save();
+      return respond(200, {
+        debit: txView(out), credit: txView(inn), sourceBalance: src.balance
+      });
+    }
+
+    // ---- US-11 all transactions
+    if (method === 'GET' && path === '/api/transactions') {
+      var f2 = query.from || null, t2 = query.to || null;
+      if (f2 && t2 && t2 < f2) return err(400, "'to' date is before 'from' date");
+      var all = db.transactions.filter(function (t) {
+        var d = utcDay(t.createdAt);
+        if (f2 && d < f2) return false;
+        if (t2 && d > t2) return false;
+        return true;
+      }).sort(function (a, b) { return (b.createdAt + b.id).localeCompare(a.createdAt + a.id); });
+      return respond(200, all.map(txView));
+    }
+
+    // ---- FR-11 daily report
+    if ((method === 'GET' || method === 'POST') && path === '/api/reports/daily') {
+      var day = query.date || utcDay(nowIso());
+      if (method === 'POST' && day > utcDay(nowIso())) return err(400, 'Cannot generate a report for a future date');
+      var dayTx = db.transactions.filter(function (t) { return utcDay(t.createdAt) === day; });
+      var completed = dayTx.filter(function (t) { return t.status === 'COMPLETED'; });
+      function sum(type) {
+        return round2(completed.filter(function (t) { return t.type === type; })
+          .reduce(function (s, t) { return s + t.amount; }, 0));
+      }
+      var figures = {
+        reportDate: day,
+        totalDeposits: sum('DEPOSIT'),
+        totalWithdrawals: sum('WITHDRAW'),
+        totalTransfers: sum('TRANSFER_OUT'),
+        transactionCount: completed.length
+      };
+      if (method === 'GET') {
+        var saved = db.dailyReports.filter(function (r) { return r.reportDate === day; })[0];
+        if (saved) figures.savedReport = saved;
+        return respond(200, figures);
+      }
+      var row = db.dailyReports.filter(function (r) { return r.reportDate === day; })[0];
+      if (!row) { row = { id: ++db.seq.report, reportDate: day }; db.dailyReports.push(row); }
+      row.totalDeposits = figures.totalDeposits;
+      row.totalWithdrawals = figures.totalWithdrawals;
+      row.totalTransfers = figures.totalTransfers;
+      row.transactionCount = figures.transactionCount;
+      row.generatedBy = user.id;
+      row.generatedAt = nowIso();
+      save();
+      return respond(200, row);
+    }
+
+    // ---- FR-12 fraud flags
+    if (method === 'GET' && path === '/api/fraud-flags') {
+      var list = db.fraudFlags.slice().sort(function (a, b) { return b.id - a.id; }).map(function (f) {
+        var t = db.transactions.filter(function (x) { return x.id === f.transactionId; })[0];
+        return {
+          id: f.id, transactionId: f.transactionId, thresholdAmount: f.thresholdAmount,
+          reviewed: f.reviewed, reviewedBy: f.reviewedBy, reviewedAt: f.reviewedAt, notes: f.notes,
+          createdAt: f.createdAt, amount: t ? t.amount : null, type: t ? t.type : null,
+          accountNumber: t ? accountNo(t.accountId) : null
+        };
+      });
+      return respond(200, list);
+    }
+    var mFlag = path.match(/^\/api\/fraud-flags\/(\d+)\/review$/);
+    if (method === 'POST' && mFlag) {
+      var flag = db.fraudFlags.filter(function (f) { return f.id === Number(mFlag[1]); })[0];
+      if (!flag) return err(404, 'Flag not found');
+      flag.reviewed = true; flag.reviewedBy = user.id; flag.reviewedAt = nowIso();
+      flag.notes = (body && body.notes || '').trim() || null;
+      save();
+      return respond(200, { id: flag.id, reviewed: true });
+    }
+
+    // ---- US-11 audit log (read only)
+    if (method === 'GET' && path === '/api/audit-log') {
+      return respond(200, db.auditLog.slice().sort(function (a, b) { return b.id - a.id; }));
+    }
+
+    // ---- US-10 admin
+    if (method === 'GET' && path === '/api/admin/users') {
+      return respond(200, db.users.slice().sort(function (a, b) { return a.id - b.id; }).map(userView));
+    }
+    if (method === 'POST' && path === '/api/admin/users') {
+      var uname2 = (body && body.username || '').trim();
+      if (!/^[A-Za-z0-9_.-]{3,50}$/.test(uname2)) return err(400, 'Username must be 3-50 characters: letters, digits, _ . -');
+      if (!body.password || body.password.length < 8 || body.password.length > 72) return err(400, 'Password must be 8-72 characters');
+      if (!body.fullName || !body.fullName.trim()) return err(400, 'Full name is required (max 200 characters)');
+      if (db.users.some(function (u2) { return u2.username === uname2; })) return err(409, 'Username already exists');
+      var nu = {
+        id: ++db.seq.user, username: uname2, password: body.password, fullName: body.fullName.trim(),
+        email: body.email || null, role: body.role || 'CUSTOMER', active: true, locked: false,
+        failedLoginAttempts: 0, lockUntil: null
+      };
+      db.users.push(nu); save();
+      return respond(200, userView(nu));
+    }
+    var mUser = path.match(/^\/api\/admin\/users\/(\d+)$/);
+    if (method === 'PATCH' && mUser) {
+      var target = db.users.filter(function (u3) { return u3.id === Number(mUser[1]); })[0];
+      if (!target) return err(404, 'User not found');
+      if (target.id === user.id && ((body.active === false) || (body.role && body.role !== user.role))) {
+        return err(400, 'You cannot disable or change the role of your own account');
+      }
+      if (body.role) target.role = body.role;
+      if (typeof body.active === 'boolean') target.active = body.active;
+      if (body.unlock === true) { target.locked = false; target.failedLoginAttempts = 0; target.lockUntil = null; }
+      save();
+      return respond(200, userView(target));
+    }
+    if (method === 'POST' && path === '/api/admin/accounts') {
+      var owner = db.users.filter(function (u4) { return u4.id === Number(body && body.userId); })[0];
+      if (!owner) return err(404, 'User not found');
+      if (owner.role !== 'CUSTOMER') return err(400, 'Accounts can only be opened for CUSTOMER users');
+      var number;
+      do {
+        number = 'EGP-' + String(Math.floor(Math.random() * 1000)).padStart(3, '0') + '-' +
+                 String(Math.floor(Math.random() * 1e10)).padStart(10, '0');
+      } while (byNumber(number));
+      var na = { id: ++db.seq.account, accountNumber: number, userId: owner.id, balance: 0.00, currency: 'EGP', active: true };
+      db.accounts.push(na); save();
+      return respond(200, accView(na));
+    }
+
+    return err(404, 'Not found');
+  }
+
+  // ---- fetch shim ----------------------------------------------------------
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
+
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    var same = url.indexOf('/api/') === 0 ||
+               (function () { try { return new URL(url, location.href).origin === location.origin && new URL(url, location.href).pathname.indexOf('/api/') === 0; } catch (e) { return false; } })();
+
+    if (!url || !same) {
+      if (realFetch) return realFetch(input, init);
+      return Promise.reject(new Error('network unavailable'));
+    }
+
+    var u = new URL(url, location.href);
+    var query = {};
+    u.searchParams.forEach(function (v, k) { query[k] = v; });
+    var body = null;
+    if (init && init.body) { try { body = JSON.parse(init.body); } catch (e) { body = null; } }
+
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        var res;
+        try { res = handle(method, u.pathname, query, body); }
+        catch (e) { res = err(500, 'Unexpected server error. The operation was rolled back.'); }
+        var payload = JSON.stringify(res.body);
+        resolve({
+          ok: res.status >= 200 && res.status < 300,
+          status: res.status,
+          json: function () { return Promise.resolve(JSON.parse(payload)); },
+          text: function () { return Promise.resolve(payload); }
+        });
+      }, 60);
+    });
+  };
+
+  // ---- reset helper (used by the banner) -----------------------------------
+  window.__bankDemoReset = function () {
+    sessionStorage.removeItem(STORE_KEY);
+    location.reload();
+  };
+
+  // ---- visible banner so nobody confuses this with the real backend --------
+  function banner() {
+    var bar = document.createElement('div');
+    bar.setAttribute('data-testid', 'demo-banner');
+    bar.style.cssText = 'background:#7a4d00;color:#ffe9b8;font:13px system-ui,sans-serif;padding:8px 14px;text-align:center';
+    bar.innerHTML = 'ONLINE DEMO — runs entirely in your browser (in-memory mock of the REST API, same seed data). ' +
+      'The real project is Java + MySQL and runs locally. ' +
+      '<a href="#" style="color:#ffd166;text-decoration:underline" id="bankdemo-reset">Reset demo data</a>';
+    document.body.insertBefore(bar, document.body.firstChild);
+    bar.querySelector('#bankdemo-reset').addEventListener('click', function (e) {
+      e.preventDefault(); window.__bankDemoReset();
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', banner);
+  } else { banner(); }
+
+  console.log('[bank-demo] online demo: mock API active, seed data loaded');
+})();
+
+</script>
+  <script>
+'use strict';
+// Plain JS + Fetch. All server data is inserted with textContent (never innerHTML) to avoid XSS (NFR-03).
+
+const state = { user: null, tab: null };
+const $ = (id) => document.getElementById(id);
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+function show(kind, text) {
+  const box = $('msg');
+  box.replaceChildren(h('div', { class: kind, 'data-testid': 'message' }, text));
+  if (kind === 'ok') setTimeout(() => { if (box.textContent === text) box.replaceChildren(); }, 8000);
+}
+function clearMsg() { $('msg').replaceChildren(); }
+
+async function api(method, url, body) {
+  const opt = { method, headers: {}, credentials: 'same-origin' };
+  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const res = await fetch(url, opt);
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* no body */ }
+  if (res.status === 401 && state.user && url !== '/api/auth/login') {
+    state.user = null; showLogin();
+    show('err', 'Your session expired or you are logged out. Please log in again.');
+    throw new Error('session');
+  }
+  if (!res.ok) throw new Error((data && data.message) || ('Request failed (' + res.status + ')'));
+  return data;
+}
+
+const money = (v) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const when = (iso) => iso ? new Date(iso).toLocaleString() : '';
+
+function table(cols, rows) {
+  return h('table', {},
+    h('thead', {}, h('tr', {}, cols.map(c => h('th', { class: c.num ? 'num' : '' }, c.label)))),
+    h('tbody', {}, rows.length ? rows.map(r => h('tr', {}, cols.map(c => {
+      const v = c.get(r);
+      return h('td', { class: c.num ? 'num' : '' }, v instanceof Node ? v : (v == null ? '' : v));
+    }))) : h('tr', {}, h('td', { colspan: cols.length }, 'No records'))));
+}
+
+const txCols = [
+  { label: 'ID', get: t => t.id },
+  { label: 'Date (local)', get: t => when(t.createdAt) },
+  { label: 'Type', get: t => t.type },
+  { label: 'Account', get: t => t.accountNumber },
+  { label: 'Amount (EGP)', num: true, get: t => money(t.amount) },
+  { label: 'Status', get: t => h('span', { class: 'tag ' + t.status }, t.status) },
+  { label: 'Description', get: t => t.description },
+];
+
+// ---------------- login / session
+function showLogin() {
+  $('loginView').classList.remove('hidden');
+  $('appView').classList.add('hidden');
+  $('userbox').classList.add('hidden');
+  $('password').value = '';
+}
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearMsg();
+  try {
+    state.user = await api('POST', '/api/auth/login', { username: $('username').value, password: $('password').value });
+    enterApp();
+  } catch (err) { show('err', err.message); }
+});
+
+$('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearMsg();
+  const btn = $('registerBtn');
+  btn.disabled = true;
+  try {
+    state.user = await api('POST', '/api/auth/register', {
+      username: $('r_username').value.trim(),
+      password: $('r_password').value,
+      fullName: $('r_full').value.trim(),
+      email: $('r_email').value.trim(),
+    });
+    $('registerForm').reset();
+    enterApp();
+    show('ok', 'Account created. You are logged in as ' + state.user.username + '.');
+  } catch (err) {
+    show('err', err.message);
+  } finally { btn.disabled = false; }
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  try { await api('POST', '/api/auth/logout'); } catch (e) { /* ignore */ }
+  state.user = null; showLogin(); show('ok', 'Logged out.');
+});
+
+const TABS = {
+  CUSTOMER: [['Accounts', viewAccounts], ['Deposit', () => viewMoney('deposit')], ['Withdraw', () => viewMoney('withdraw')], ['Transfer', viewTransfer], ['History', viewHistory]],
+  TELLER: [['Find account', viewTeller], ['Deposit for customer', () => viewMoney('deposit')], ['Withdraw for customer', () => viewMoney('withdraw')]],
+  MANAGER: [['Daily report', viewReport], ['Fraud flags', viewFraud], ['All transactions', viewAllTx], ['Audit log', viewAudit], ['Find account', viewTeller]],
+  ADMIN: [['Users', viewUsers], ['Open account', viewOpenAccount], ['Find account', viewTeller], ['Daily report', viewReport]],
+  AUDITOR: [['Audit log', viewAudit], ['All transactions', viewAllTx], ['Fraud flags', viewFraud]],
+};
+
+function enterApp() {
+  $('loginView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('userbox').classList.remove('hidden');
+  $('who').textContent = state.user.fullName + ' (' + state.user.role + ')';
+  const tabs = TABS[state.user.role];
+  $('tabs').replaceChildren(...tabs.map(([name, fn], i) => h('button', {
+    type: 'button', 'data-tab': name, onclick: () => { clearMsg(); openTab(i); }
+  }, name)));
+  openTab(0);
+}
+
+async function openTab(i) {
+  const [name, fn] = TABS[state.user.role][i];
+  [...$('tabs').children].forEach((b, j) => b.classList.toggle('active', i === j));
+  const panel = $('panel');
+  panel.replaceChildren(h('p', {}, 'Loading...'));
+  try { panel.replaceChildren(await fn()); } catch (e) { if (e.message !== 'session') { panel.replaceChildren(); show('err', e.message); } }
+}
+function reloadTab() { const i = [...$('tabs').children].findIndex(b => b.classList.contains('active')); openTab(i < 0 ? 0 : i); }
+
+// ---------------- customer
+async function viewAccounts() {
+  const list = await api('GET', '/api/accounts/mine');
+  return h('div', {}, h('h2', {}, 'My accounts'),
+    h('div', { class: 'accounts' }, list.map(a => h('div', { class: 'acct', 'data-account': a.accountNumber },
+      h('div', { class: 'no' }, a.accountNumber),
+      h('div', { class: 'bal', 'data-testid': 'balance' }, money(a.balance) + ' ' + a.currency)))),
+    h('p', { class: 'hint' }, 'Balances are read from the database each time this tab opens.'));
+}
+
+async function accountSelect(id) {
+  let accts = [];
+  if (state.user.role === 'CUSTOMER') accts = await api('GET', '/api/accounts/mine');
+  return accts;
+}
+
+async function viewMoney(kind) {
+  const isCust = state.user.role === 'CUSTOMER';
+  const accts = isCust ? await accountSelect() : [];
+  const acctField = isCust
+    ? h('select', { id: 'f_acc', name: 'accountNumber' }, accts.map(a => h('option', { value: a.accountNumber }, a.accountNumber + ' (' + money(a.balance) + ')')))
+    : h('input', { id: 'f_acc', name: 'accountNumber', type: 'text', maxlength: 30, placeholder: 'EGP-001-1234567890', value: state.lastAccount || '' });
+  const amount = h('input', { id: 'f_amount', name: 'amount', type: 'text', inputmode: 'decimal', placeholder: '0.00' });
+  const desc = h('input', { id: 'f_desc', name: 'description', type: 'text', maxlength: 200 });
+  const form = h('form', { id: kind + 'Form' },
+    h('label', {}, 'Account', acctField), h('label', {}, 'Amount (EGP)', amount), h('label', {}, 'Description (optional)', desc),
+    h('button', { type: 'submit', id: 'submitBtn' }, kind === 'deposit' ? 'Deposit' : 'Withdraw'));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); clearMsg();
+    const num = Number(amount.value.trim());
+    if (!amount.value.trim() || !isFinite(num)) { show('err', 'Enter a valid amount'); return; }
+    try {
+      const r = await api('POST', '/api/transactions/' + kind, { accountNumber: acctField.value, amount: amount.value.trim(), description: desc.value });
+      state.lastAccount = acctField.value;
+      show('ok', (kind === 'deposit' ? 'Deposit' : 'Withdrawal') + ' recorded. Transaction #' + r.transaction.id + '.');
+      if (isCust) reloadTab(); else { amount.value = ''; desc.value = ''; }
+    } catch (err) { if (err.message !== 'session') show('err', err.message); }
+  });
+  return h('div', { class: 'card' }, h('h2', {}, kind === 'deposit' ? 'Deposit' : 'Withdraw'), form,
+    isCust ? null : h('p', { class: 'hint' }, 'In-branch service on behalf of a customer (US-08).'));
+}
+
+async function viewTransfer() {
+  const accts = await accountSelect();
+  const from = h('select', { id: 'f_from', name: 'from' }, accts.map(a => h('option', { value: a.accountNumber }, a.accountNumber + ' (' + money(a.balance) + ')')));
+  const to = h('input', { id: 'f_to', name: 'to', type: 'text', maxlength: 30, placeholder: 'Recipient account number' });
+  const amount = h('input', { id: 'f_amount', name: 'amount', type: 'text', inputmode: 'decimal', placeholder: '0.00' });
+  const desc = h('input', { id: 'f_desc', name: 'description', type: 'text', maxlength: 200 });
+  const form = h('form', { id: 'transferForm' }, h('label', {}, 'From account', from), h('label', {}, 'To account number', to),
+    h('label', {}, 'Amount (EGP)', amount), h('label', {}, 'Description (optional)', desc), h('button', { type: 'submit', id: 'submitBtn' }, 'Transfer'));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); clearMsg();
+    if (!amount.value.trim() || !isFinite(Number(amount.value))) { show('err', 'Enter a valid amount'); return; }
+    try {
+      const r = await api('POST', '/api/transactions/transfer', { fromAccountNumber: from.value, toAccountNumber: to.value, amount: amount.value.trim(), description: desc.value });
+      show('ok', 'Transfer complete. New balance of ' + from.value + ': ' + money(r.sourceBalance) + ' EGP.');
+      reloadTab();
+    } catch (err) { if (err.message !== 'session') show('err', err.message); }
+  });
+  return h('div', { class: 'card' }, h('h2', {}, 'Transfer'), form);
+}
+
+async function viewHistory() {
+  const accts = await accountSelect();
+  const sel = h('select', { id: 'h_acc' }, accts.map(a => h('option', { value: a.accountNumber }, a.accountNumber)));
+  return historyUI(sel);
+}
+
+function historyUI(accSource) {
+  const from = h('input', { id: 'h_from', type: 'date' }), to = h('input', { id: 'h_to', type: 'date' });
+  const out = h('div', { id: 'historyTable' });
+  async function load() {
+    clearMsg();
+    const q = new URLSearchParams(); if (from.value) q.set('from', from.value); if (to.value) q.set('to', to.value);
+    try {
+      const rows = await api('GET', '/api/accounts/' + encodeURIComponent(accSource.value) + '/transactions?' + q);
+      out.replaceChildren(table(txCols, rows));
+    } catch (err) { if (err.message !== 'session') { out.replaceChildren(); show('err', err.message); } }
+  }
+  const wrap = h('div', { class: 'card' }, h('h2', {}, 'Transaction history (newest first)'),
+    h('div', { class: 'row' }, accSource.tagName === 'SELECT' ? h('label', {}, 'Account', accSource) : null,
+      h('label', {}, 'From', from), h('label', {}, 'To', to), h('button', { type: 'button', id: 'filterBtn', onclick: load }, 'Show')), out);
+  if (accSource.value) load();
+  return wrap;
+}
+
+// ---------------- teller / staff
+async function viewTeller() {
+  const num = h('input', { id: 's_number', type: 'text', maxlength: 30, placeholder: 'EGP-001-1234567890' });
+  const res = h('div', { id: 'searchResult' });
+  async function search() {
+    clearMsg(); res.replaceChildren();
+    try {
+      const a = await api('GET', '/api/accounts/search?number=' + encodeURIComponent(num.value.trim()));
+      state.lastAccount = a.accountNumber;
+      const holder = h('input', { type: 'hidden', value: a.accountNumber });
+      res.replaceChildren(h('div', { class: 'acct', 'data-account': a.accountNumber }, h('div', { class: 'no' }, a.accountNumber),
+        h('div', { class: 'bal', 'data-testid': 'balance' }, money(a.balance) + ' ' + a.currency),
+        h('div', { class: 'hint' }, 'Active: ' + (a.active ? 'yes' : 'no'))), historyUI(holder));
+    } catch (err) { if (err.message !== 'session') show('err', err.message); }
+  }
+  return h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Find account by number'),
+    h('div', { class: 'row' }, h('label', {}, 'Account number', num), h('button', { type: 'button', id: 'searchBtn', onclick: search }, 'Search'))), res);
+}
+
+// ---------------- manager / auditor / admin
+async function viewReport() {
+  const date = h('input', { id: 'r_date', type: 'date', value: new Date().toISOString().slice(0, 10) });
+  const out = h('div', { id: 'reportOut' });
+  const canSave = state.user.role === 'MANAGER';
+  async function load(save) {
+    clearMsg();
+    try {
+      const r = save ? await api('POST', '/api/reports/daily?date=' + date.value) : await api('GET', '/api/reports/daily?date=' + date.value);
+      const d = save ? r : r;
+      out.replaceChildren(table([
+        { label: 'Date', get: x => x.reportDate }, { label: 'Deposits', num: true, get: x => money(x.totalDeposits) },
+        { label: 'Withdrawals', num: true, get: x => money(x.totalWithdrawals) }, { label: 'Transfers', num: true, get: x => money(x.totalTransfers) },
+        { label: 'Completed transactions', num: true, get: x => x.transactionCount }], [d]),
+        h('p', { class: 'hint' }, save ? 'Saved to daily_reports.' : (r.savedReport ? 'A saved report exists for this date (generated ' + when(r.savedReport.generatedAt) + ').' : 'Live figures. Not saved yet.')));
+      if (save) show('ok', 'Report saved.');
+    } catch (err) { if (err.message !== 'session') show('err', err.message); }
+  }
+  const w = h('div', { class: 'card' }, h('h2', {}, 'Daily transaction report'),
+    h('div', { class: 'row' }, h('label', {}, 'Date (UTC day)', date), h('button', { type: 'button', id: 'viewReportBtn', onclick: () => load(false) }, 'View'),
+      canSave ? h('button', { type: 'button', id: 'saveReportBtn', class: 'secondary', onclick: () => load(true) }, 'Generate and save') : null), out);
+  load(false);
+  return w;
+}
+
+async function viewFraud() {
+  const flags = await api('GET', '/api/fraud-flags');
+  const canReview = state.user.role === 'MANAGER';
+  return h('div', { class: 'card' }, h('h2', {}, 'Flagged transactions'), table([
+    { label: 'Flag', get: f => f.id }, { label: 'Tx', get: f => f.transactionId }, { label: 'Type', get: f => f.type },
+    { label: 'Account', get: f => f.accountNumber }, { label: 'Amount', num: true, get: f => f.amount == null ? '' : money(f.amount) },
+    { label: 'Limit', num: true, get: f => money(f.thresholdAmount) },
+    { label: 'Reviewed', get: f => f.reviewed ? 'Yes' : 'No' }, { label: 'Notes', get: f => f.notes },
+    { label: '', get: f => (!f.reviewed && canReview) ? h('button', { class: 'small', 'data-flag': f.id, onclick: async () => {
+        const notes = prompt('Review notes (optional):', '');
+        if (notes === null) return;
+        try { await api('POST', '/api/fraud-flags/' + f.id + '/review', { notes }); show('ok', 'Flag ' + f.id + ' marked reviewed.'); reloadTab(); }
+        catch (e) { if (e.message !== 'session') show('err', e.message); }
+      } }, 'Mark reviewed') : '' },
+  ], flags));
+}
+
+async function viewAllTx() {
+  const rows = await api('GET', '/api/transactions');
+  return h('div', { class: 'card' }, h('h2', {}, 'All transactions (read only)'), table(txCols, rows));
+}
+
+async function viewAudit() {
+  const rows = await api('GET', '/api/audit-log');
+  return h('div', { class: 'card' }, h('h2', {}, 'Audit log (read only, append only)'), table([
+    { label: 'ID', get: r => r.id }, { label: 'When (local)', get: r => when(r.performedAt) }, { label: 'Tx', get: r => r.transactionId },
+    { label: 'Action', get: r => r.action }, { label: 'By user', get: r => r.performedBy }, { label: 'IP', get: r => r.ipAddress },
+    { label: 'Details', get: r => r.newValues },
+  ], rows));
+}
+
+async function viewUsers() {
+  const users = await api('GET', '/api/admin/users');
+  const roles = ['CUSTOMER', 'TELLER', 'MANAGER', 'ADMIN', 'AUDITOR'];
+  const f = {
+    username: h('input', { id: 'u_username', maxlength: 50 }), password: h('input', { id: 'u_password', type: 'password', maxlength: 72 }),
+    fullName: h('input', { id: 'u_full', maxlength: 200 }), email: h('input', { id: 'u_email', maxlength: 255 }),
+    role: h('select', { id: 'u_role' }, roles.map(r => h('option', { value: r }, r))),
+  };
+  const form = h('form', { id: 'createUserForm' }, h('div', { class: 'row' },
+    h('label', {}, 'Username', f.username), h('label', {}, 'Password (min 8)', f.password), h('label', {}, 'Full name', f.fullName),
+    h('label', {}, 'Email', f.email), h('label', {}, 'Role', f.role), h('button', { type: 'submit', id: 'createUserBtn' }, 'Create user')));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); clearMsg();
+    try {
+      await api('POST', '/api/admin/users', { username: f.username.value, password: f.password.value, fullName: f.fullName.value, email: f.email.value, role: f.role.value });
+      show('ok', 'User created.'); reloadTab();
+    } catch (err) { if (err.message !== 'session') show('err', err.message); }
+  });
+  async function patch(u, body, text) {
+    try { await api('PATCH', '/api/admin/users/' + u.id, body); show('ok', text); reloadTab(); }
+    catch (err) { if (err.message !== 'session') show('err', err.message); }
+  }
+  return h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Create user'), form),
+    h('div', { class: 'card' }, h('h2', {}, 'Users'), table([
+      { label: 'ID', get: u => u.id }, { label: 'Username', get: u => u.username }, { label: 'Name', get: u => u.fullName },
+      { label: 'Role', get: u => { const s = h('select', { 'data-role-for': u.username }, roles.map(r => h('option', { value: r, selected: r === u.role ? 'selected' : false }, r)));
+          s.addEventListener('change', () => patch(u, { role: s.value }, 'Role changed for ' + u.username + '.')); return s; } },
+      { label: 'Status', get: u => (u.active ? 'Active' : 'Disabled') + (u.locked ? ', LOCKED' : '') },
+      { label: 'Actions', get: u => h('span', {},
+          h('button', { class: 'small ' + (u.active ? 'danger' : ''), 'data-toggle': u.username, onclick: () => patch(u, { active: !u.active }, (u.active ? 'Disabled ' : 'Enabled ') + u.username + '.') }, u.active ? 'Disable' : 'Enable'), ' ',
+          u.locked ? h('button', { class: 'small secondary', 'data-unlock': u.username, onclick: () => patch(u, { unlock: true }, 'Unlocked ' + u.username + '.') }, 'Unlock') : '') },
+    ], users)));
+}
+
+async function viewOpenAccount() {
+  const users = (await api('GET', '/api/admin/users')).filter(u => u.role === 'CUSTOMER');
+  const sel = h('select', { id: 'oa_user' }, users.map(u => h('option', { value: u.id }, u.username + ' - ' + u.fullName)));
+  return h('div', { class: 'card' }, h('h2', {}, 'Open a new account for a customer'),
+    h('label', {}, 'Customer', sel),
+    h('button', { id: 'openAccountBtn', type: 'button', onclick: async () => {
+      clearMsg();
+      try { const a = await api('POST', '/api/admin/accounts', { userId: Number(sel.value) }); show('ok', 'Opened account ' + a.accountNumber + ' (balance 0.00).'); }
+      catch (err) { if (err.message !== 'session') show('err', err.message); }
+    } }, 'Open account'));
+}
+
+// ---------------- boot: restore an existing session after reload
+(async () => {
+  try {
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    if (res.ok) { state.user = await res.json(); enterApp(); } else showLogin();
+  } catch (e) { showLogin(); }
+})();
+
+</script>
+</body>
+</html>
