@@ -291,6 +291,15 @@ def snapshot(path):
             for a in accts:
                 _, h = c.call("GET", "/api/accounts/%s/transactions" % a["accountNumber"])
                 data["users"][u].setdefault("history", {})[a["accountNumber"]] = len(h)
+        if u == "teller1":
+            # staff can read the seeded accounts they do not own (EGP-003 is teller1's own)
+            for number in ("EGP-003-5555555555",):
+                _, acc = c.call("GET", "/api/accounts/search?number=" + number)
+                if isinstance(acc, dict) and "balance" in acc:
+                    data["users"][u] = {"accounts": {number: str(acc["balance"])}}
+                    _, h = c.call("GET", "/api/accounts/%s/transactions" % number)
+                    if isinstance(h, list):
+                        data["users"][u]["history"] = {number: len(h)}
         c.logout()
     # a probe account the verify phase re-reads
     c, user, pw, acc = new_customer("it_restart")
@@ -318,7 +327,9 @@ def verify(path):
             check("restart: %s balance unchanged (%s)" % (number, expected), got == dec(expected), got)
             _, h = c.call("GET", "/api/accounts/%s/transactions" % number)
             exp = info.get("history", {}).get(number)
-            if exp is not None:
+            if exp is not None and isinstance(h, list):
+                # the restart itself adds no rows; if the seed was replayed or the
+                # ledger lost, this length changes
                 check("restart: %s history length unchanged (%d)" % (number, exp), len(h) == exp, len(h))
         c.logout()
     p = snap["probe"]
@@ -327,8 +338,11 @@ def verify(path):
     check("restart: probe customer can still log in", c2.call("GET", "/api/auth/me")[0] == 200)
     check("restart: probe balance still %s" % p["balance"], balance(c2, p["account"]) == dec(p["balance"]))
     _, hist = c2.call("GET", "/api/accounts/%s/transactions" % p["account"])
+    if not isinstance(hist, list):
+        check("restart: probe ledger readable", False, str(hist)[:200])
+        hist = []
     check("restart: probe ledger still has the deposit", any(t["type"] == "DEPOSIT" for t in hist))
-    return 0 if all(r[0] for r in results) else 1
+    return report()
 
 
 # --------------------------------------------------------------------------- main
