@@ -104,8 +104,16 @@ jobs:
 
       - name: Restart the backend (new JVM, same MySQL data)
         run: |
-          kill "$(cat app.pid)" || true
-          for i in $(seq 1 30); do curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1 || break; sleep 1; done
+          set -e
+          OLD_PID="$(cat app.pid)"
+          kill "$OLD_PID"
+          for i in $(seq 1 60); do
+            if ! kill -0 "$OLD_PID" 2>/dev/null && ! curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1; then
+              echo "old process $OLD_PID is gone after ${i}s"; break
+            fi
+            sleep 1
+          done
+          if kill -0 "$OLD_PID" 2>/dev/null; then kill -9 "$OLD_PID"; sleep 3; fi
           mv app.log app-before-restart.log
           nohup java -jar backend/target/bank-demo-1.0.0.jar > app.log 2>&1 &
           echo $! > app.pid
@@ -117,7 +125,17 @@ jobs:
           grep -F '[db-check]' app.log || true
 
       - name: Verify persistence after the restart (MySQL)
-        run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=verify --snapshot restart-snapshot.json
+        run: |
+          set +e
+          BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=verify --snapshot restart-snapshot.json
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "================ snapshot that was verified ================"
+            cat restart-snapshot.json
+            echo "================ startup log of the restarted JVM =========="
+            grep -F '[db-check]' app.log || tail -40 app.log
+          fi
+          exit $rc
 
       - name: Upload logs (always)
         if: always()
@@ -191,26 +209,42 @@ jobs:
 
       - name: RESTART the backend (same database file, new JVM)
         run: |
-          kill "$(cat app.pid)" || true
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1 || break
+          set -e
+          OLD_PID="$(cat app.pid)"
+          # Prove the database really is closed before the new JVM opens it: two processes
+          # on the same H2 file would either lock or silently point at different data.
+          kill "$OLD_PID"
+          for i in $(seq 1 60); do
+            if ! kill -0 "$OLD_PID" 2>/dev/null && ! curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1; then
+              echo "old process $OLD_PID is gone after ${i}s"; break
+            fi
             sleep 1
           done
-          echo "old process stopped"
+          if kill -0 "$OLD_PID" 2>/dev/null; then echo "old process did not stop"; kill -9 "$OLD_PID"; sleep 3; fi
           mv app.log app-before-restart.log
           nohup java -jar backend/target/bank-demo-1.0.0.jar --spring.profiles.active=local \
             > app.log 2>&1 &
           echo $! > app.pid
-          for i in $(seq 1 90); do
+          for i in $(seq 1 120); do
             if curl -sf http://localhost:8080/actuator/health > /dev/null; then echo "restarted, UP after ${i}s"; break; fi
             sleep 1
           done
-          curl -sf http://localhost:8080/actuator/health || { tail -80 app.log; exit 1; }
+          if ! curl -sf http://localhost:8080/actuator/health; then tail -80 app.log; exit 1; fi
           echo "--- startup database check after restart ---"
           grep -F '[db-check]' app.log || true
 
       - name: VERIFY persistence after the restart
-        run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=verify --snapshot restart-snapshot.json
+        run: |
+          set +e
+          BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=verify --snapshot restart-snapshot.json
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "================ snapshot that was verified ================"
+            cat restart-snapshot.json
+            echo "================ startup log of the restarted JVM =========="
+            grep -F '[db-check]' app.log || tail -40 app.log
+          fi
+          exit $rc
 
       - name: Upload logs (always)
         if: always()
