@@ -3,6 +3,10 @@ rem ==========================================================================
 rem  bank-demo  -  Windows one-click start  (NO MySQL / Maven needed)
 rem  Uses an embedded H2 database file -> .\data\bank_system.mv.db
 rem  Just double-click this file.
+rem
+rem  PERSISTENCE: the schema file is applied on every start but only contains
+rem  "CREATE TABLE IF NOT EXISTS". The sample rows are loaded ONCE, only when
+rem  the database file does not exist yet, so balances survive every restart.
 rem ==========================================================================
 setlocal
 chcp 65001 >nul
@@ -54,6 +58,7 @@ for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:":%PORT% .*LISTENING"')
 timeout /t 1 >nul
 
 echo [2/4] Database: embedded H2 file ^(.\data\bank_system.mv.db^)
+if not exist "data\bank_system.mv.db" echo        First run: the sample data will be created once.
 echo [3/4] Starting the application... this takes about 10 seconds
 echo.
 
@@ -83,8 +88,8 @@ echo      manager1    - daily report, fraud flags, all transactions, audit log
 echo      admin1      - create/disable users, change roles, open accounts
 echo      auditor1    - read only: audit log, transactions, fraud flags
 echo.
-echo    From your phone (same Wi-Fi):
-echo      http://YOUR-LAPTOP-IP:%PORT%      ^(run ipconfig to find it^)
+echo    Your data is saved in .\data\bank_system.mv.db and survives
+echo    closing this window and restarting the app.
 echo.
 echo    The server window stays open. Close it to stop the app.
 echo  ============================================================
@@ -117,7 +122,9 @@ exit /b 1
 
 :nojar
 echo [X] bank-demo.jar is missing next to this script.
-echo     Extract the whole ZIP again and keep all files together.
+echo     Build it once with:   cd backend ^&^& mvn package
+echo     then copy  backend\target\bank-demo-1.0.0.jar  here as  bank-demo.jar
+echo     (or extract the whole ZIP again and keep all files together).
 echo.
 pause
 exit /b 1

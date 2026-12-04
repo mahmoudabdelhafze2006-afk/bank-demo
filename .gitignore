@@ -1,23 +1,28 @@
-# build output
+# ---------- build output ----------
 target/
+backend/target/
 *.class
 
-# runtime data — never commit a database file
+# generated static build (node frontend/build.js)
+frontend/dist/
+
+# ---------- runtime data: never commit a database file ----------
 data/
 *.mv.db
 *.trace.db
 *.log
+restart-snapshot.json
 
-# tooling
+# ---------- tooling ----------
 node_modules/
 .idea/
 *.iml
 .vscode/
 .DS_Store
-vercel-demo/node_modules/
 
-# local secrets
+# ---------- local secrets: only .env.example is committed ----------
 .env
+.env.local
 
-# prebuilt launcher jar — build it with `mvn package`, do not commit 43 MB
+# prebuilt launcher jar - build it with build.sh / build.bat, do not commit it
 windows/bank-demo.jar
