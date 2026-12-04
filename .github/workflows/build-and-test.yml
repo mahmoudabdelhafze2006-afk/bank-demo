@@ -66,11 +66,20 @@ jobs:
             if curl -sf http://localhost:8080/actuator/health > /dev/null; then echo "UP after ${i}s"; break; fi
             sleep 1
           done
-          curl -sf http://localhost:8080/actuator/health || { tail -100 app.log; exit 1; }
+          if ! curl -sf http://localhost:8080/actuator/health; then
+            echo "================ the backend did not start ================"
+            tail -60 app.log
+            # surface the real exception in the run annotation
+            grep -E "Caused by|APPLICATION FAILED TO START|Description:|Action:|Schema-validation" app.log | head -12 \
+              | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error title=MySQL startup failed::/'
+            exit 1
+          fi
           echo "--- which database did the app connect to? ---"
           grep -F '[db-check]' app.log || true
-          # the startup log must show the MySQL URL, not H2
-          grep -F 'jdbc:mysql://127.0.0.1:3306/bank_system' app.log
+          if ! grep -F 'jdbc:mysql://127.0.0.1:3306/bank_system' app.log; then
+            echo "::error title=Wrong database::the startup log does not show the MySQL URL"
+            exit 1
+          fi
 
       - name: Regression smoke test
         run: BASE=http://localhost:8080 python3 tests/api_smoke_test.py
