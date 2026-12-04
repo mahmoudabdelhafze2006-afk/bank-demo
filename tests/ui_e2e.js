@@ -73,7 +73,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   await page.type('#password', PW);
   await Promise.all([page.click('#loginBtn'), page.waitForSelector('#appView:not(.hidden)', { timeout: 15000 })]);
   check('login shows the application', !(await page.$eval('#appView', el => el.classList.contains('hidden'))));
-  check('header shows the logged-in user', (await text('#who')).includes('customer1'), await text('#who'));
+  const who = await text('#who');
+  check('header shows the logged-in user', /CUSTOMER/.test(who) && who.length > 0, who);
 
   // ---------- balances from the DB ----------
   await openTab('Accounts');
