@@ -140,9 +140,11 @@ jobs:
           if kill -0 "$OLD_PID" 2>/dev/null; then kill -9 "$OLD_PID"; sleep 3; fi
           mv app.log app-before-restart.log
           nohup java -jar backend/target/bank-demo-1.0.0.jar > app.log 2>&1 &
-          echo $! > app.pid
+          NEW_PID=$!
+          echo $NEW_PID > app.pid
           for i in $(seq 1 120); do
             if curl -sf http://localhost:8080/actuator/health > /dev/null; then echo "restarted, UP after ${i}s"; break; fi
+            if ! kill -0 "$NEW_PID" 2>/dev/null; then echo "the new JVM exited"; break; fi
             sleep 1
           done
           curl -sf http://localhost:8080/actuator/health || { tail -100 app.log; exit 1; }
@@ -274,24 +276,37 @@ jobs:
         run: |
           set -e
           OLD_PID="$(cat app.pid)"
-          # Prove the database really is closed before the new JVM opens it: two processes
-          # on the same H2 file would either lock or silently point at different data.
-          kill "$OLD_PID"
-          for i in $(seq 1 60); do
-            if ! kill -0 "$OLD_PID" 2>/dev/null && ! curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1; then
-              echo "old process $OLD_PID is gone after ${i}s"; break
+          # Prove the database really is released before the new JVM opens it. An H2 file
+          # database is single-process: if the old JVM still holds it, the new JVM fails with
+          # "Database is already in use" and the old process would keep answering /health,
+          # which makes a restart test pass or fail for the wrong reason.
+          kill "$OLD_PID" || true
+          for i in $(seq 1 90); do
+            if ! kill -0 "$OLD_PID" 2>/dev/null && ! ss -ltn 2>/dev/null | grep -q ':8080 '; then
+              echo "old process $OLD_PID stopped and port 8080 is free after ${i}s"; break
             fi
             sleep 1
           done
-          if kill -0 "$OLD_PID" 2>/dev/null; then echo "old process did not stop"; kill -9 "$OLD_PID"; sleep 3; fi
+          if kill -0 "$OLD_PID" 2>/dev/null; then echo "old JVM still alive, sending SIGKILL"; kill -9 "$OLD_PID" || true; sleep 5; fi
+          # nothing of ours may survive and hold the H2 file
+          pkill -f 'bank-demo-1.0.0.jar' || true
+          sleep 2
+          if ss -ltn 2>/dev/null | grep -q ':8080 '; then echo "port 8080 is still in use"; ss -ltnp || true; exit 1; fi
+          echo "no process is listening on 8080 and no JVM holds ./data/bank_system"
           mv app.log app-before-restart.log
           nohup java -jar backend/target/bank-demo-1.0.0.jar --spring.profiles.active=local \
             > app.log 2>&1 &
-          echo $! > app.pid
+          NEW_PID=$!
+          echo $NEW_PID > app.pid
           for i in $(seq 1 120); do
             if curl -sf http://localhost:8080/actuator/health > /dev/null; then echo "restarted, UP after ${i}s"; break; fi
+            if ! kill -0 "$NEW_PID" 2>/dev/null; then echo "the new JVM exited"; break; fi
             sleep 1
           done
+          if grep -q "Database is already in use" app.log; then
+            echo "::error title=H2 file lock::the restarted JVM could not open the database"
+            tail -40 app.log; exit 1
+          fi
           if ! curl -sf http://localhost:8080/actuator/health; then tail -80 app.log; exit 1; fi
           echo "--- startup database check after restart ---"
           grep -F '[db-check]' app.log || true
