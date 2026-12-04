@@ -19,7 +19,7 @@ public class FraudFlag {
     public Long reviewedBy;
     @Column(name = "reviewed_at")
     public LocalDateTime reviewedAt;
-    @Column(name = "notes", columnDefinition = "text")
+    @Column(name = "notes", columnDefinition = "text")  // text in the MySQL schema
     public String notes;
     @Column(name = "created_at")
     public LocalDateTime createdAt;

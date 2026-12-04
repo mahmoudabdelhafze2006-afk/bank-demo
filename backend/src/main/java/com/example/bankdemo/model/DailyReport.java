@@ -24,6 +24,6 @@ public class DailyReport {
     public Long generatedBy;
     @Column(name = "generated_at")
     public LocalDateTime generatedAt;
-    @Column(name = "report_data", columnDefinition = "longtext")
+    @Column(name = "report_data", columnDefinition = "json")   // json in the MySQL schema
     public String reportData;
 }
