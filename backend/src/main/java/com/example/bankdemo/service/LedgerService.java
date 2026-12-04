@@ -42,8 +42,8 @@ public class LedgerService {
     private static final Pattern ACC = Pattern.compile("^[A-Za-z0-9-]{5,30}$");
     private static final Pattern REQUEST_ID = Pattern.compile("^[A-Za-z0-9_.:-]{8,80}$");
     private static final BigDecimal MAX = new BigDecimal("9999999999999.99");
-    /** How far back an identical retry-safe request is looked up (double click / proxy retry window). */
-    private static final java.time.Duration DEDUPE_WINDOW = java.time.Duration.ofSeconds(60);
+    /** How far back an identical retry-safe request is looked up (see bank.idempotency.window-seconds). */
+    @Value("${bank.idempotency.window-seconds:60}") private long dedupeWindowSeconds;
 
     private final AccountRepository accounts;
     private final TransactionRepository txs;
@@ -82,7 +82,7 @@ public class LedgerService {
     /**
      * Optional client Idempotency-Key header. When present the client is telling us "this request is
      * safe to retry": an identical COMPLETED transaction for the same account/amount/description
-     * inside {@link #DEDUPE_WINDOW} is returned instead of being executed twice. No schema change.
+     * inside the configured window is returned instead of being executed twice. No schema change.
      */
     static String cleanRequestId(String r) {
         if (r == null || r.trim().isEmpty()) return null;
@@ -249,7 +249,7 @@ public class LedgerService {
     /** Looks for an identical transaction committed inside the dedupe window (see cleanRequestId). */
     private Transaction findRetry(Account a, TxType type, BigDecimal amt, String desc, User actor) {
         List<Transaction> recent = txs.findRecentDuplicates(a.id, type, actor.id, amt, desc,
-                now().minus(DEDUPE_WINDOW), PageRequest.of(0, 1));
+                now().minusSeconds(dedupeWindowSeconds), PageRequest.of(0, 1));
         return recent.isEmpty() ? null : recent.get(0);
     }
 
