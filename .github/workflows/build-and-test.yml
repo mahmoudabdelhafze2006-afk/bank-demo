@@ -173,6 +173,8 @@ jobs:
             cat restart-snapshot.json
             echo "================ startup log of the restarted JVM =========="
             grep -F '[db-check]' app.log || tail -40 app.log
+            echo "================ test report =========="
+            cat persistence-report.txt 2>/dev/null || true
           fi
           exit $rc
 
@@ -185,6 +187,7 @@ jobs:
             app.log
             app-before-restart.log
             restart-snapshot.json
+            persistence-report.txt
           if-no-files-found: ignore
 
   # ===========================================================================
@@ -332,8 +335,11 @@ jobs:
           {
             echo "### H2 after restart - db-check lines of the NEW JVM"
             echo '```'
-            grep -F '[db-check]' app.log || true
+            grep -F '[db-check]' app.log | tee /tmp/dbcheck.txt || true
             echo '```'
+            if ! grep -q 'it_' /tmp/dbcheck.txt; then
+              echo "::error title=Snapshot row missing from the database::the H2 file the restarted JVM opened does not contain the test accounts created before the restart. See the balances line above."
+            fi
             echo "#### snapshot that is about to be verified"
             echo '```json'
             cat restart-snapshot.json 2>/dev/null || true
@@ -357,6 +363,8 @@ jobs:
             cat restart-snapshot.json
             echo "================ startup log of the restarted JVM =========="
             grep -F '[db-check]' app.log || tail -40 app.log
+            echo "================ test report =========="
+            cat persistence-report.txt 2>/dev/null || true
           fi
           exit $rc
 
@@ -382,4 +390,5 @@ jobs:
             app.log
             app-before-restart.log
             restart-snapshot.json
+            persistence-report.txt
           if-no-files-found: ignore

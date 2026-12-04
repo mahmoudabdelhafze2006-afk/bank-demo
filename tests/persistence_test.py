@@ -283,6 +283,20 @@ def summary_path():
     return p if p else None
 
 
+def write_report_files(title, extra_lines=None):
+    """
+    Always write a small report next to the script (persistence-report.txt) and, in CI, to the
+    job summary. This is how a failure stays readable even when the job log cannot be fetched.
+    """
+    passed = sum(1 for r in results if r[0])
+    lines = ["# " + title, "%d checks, %d passed, %d failed" % (len(results), passed, len(results) - passed)]
+    lines += (extra_lines or [])
+    for ok, n, d in results:
+        lines.append(("PASS " if ok else "FAIL ") + n + ("" if ok else "  | " + str(d)))
+    with open("persistence-report.txt", "a") as f:
+        f.write("\n".join(lines) + "\n\n")
+
+
 def write_summary(title, extra_lines=None):
     path = summary_path()
     if not path:
@@ -341,6 +355,7 @@ def selfcheck_verify(path):
     check("selfcheck-verify: the account is listed for the customer",
           isinstance(accts, list) and any(a["accountNumber"] == st["account"] for a in accts))
     write_summary("Self-check after restart (fresh JVM)", ["Account `%s` balance `%s`" % (st["account"], got)])
+    write_report_files("Self-check after restart")
     return report()
 
 
@@ -468,6 +483,7 @@ def main():
 
 def report():
     write_summary("Persistence test")
+    write_report_files("Persistence test")
     passed = sum(1 for r in results if r[0])
     print("=" * 78)
     print("%d checks, %d passed, %d failed" % (len(results), passed, len(results) - passed))
