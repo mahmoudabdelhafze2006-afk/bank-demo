@@ -156,4 +156,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     process.exit(1);
   }
   console.log('ALL UI CHECKS PASSED');
-})().catch(e => { console.error(e); process.exit(2); });
+})().catch(e => {
+  console.error(e);
+  // one-line, annotation-safe description of a crash (e.g. Chrome could not start)
+  const msg = String(e && e.message || e).split('\n').slice(0, 6).join(' / ').replace(/::/g, ':');
+  console.log('::error title=UI e2e did not run::' + msg.slice(0, 1200));
+  process.exit(2);
+});
