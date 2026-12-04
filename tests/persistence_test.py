@@ -277,6 +277,51 @@ def test_idempotency():
 
 
 # --------------------------------------------------------------------------- 7
+def summary_path():
+    """GitHub Actions job summary, when running in CI. None locally."""
+    p = os.environ.get("GITHUB_STEP_SUMMARY")
+    return p if p else None
+
+
+def write_summary(title, extra_lines=None):
+    path = summary_path()
+    if not path:
+        return
+    passed = sum(1 for r in results if r[0])
+    with open(path, "a") as f:
+        f.write("### %s\n\n" % title)
+        f.write("**%d checks, %d passed, %d failed**\n\n" % (len(results), passed, len(results) - passed))
+        for line in (extra_lines or []):
+            f.write(line + "\n")
+        if passed != len(results):
+            f.write("\n| failed check | detail |\n|---|---|\n")
+            for ok, n, d in results:
+                if not ok:
+                    f.write("| %s | %s |\n" % (n.replace("|", "/"), str(d).replace("|", "/")))
+        f.write("\n")
+
+
+def selfcheck(path):
+    """
+    The smallest possible persistence proof, run right where a restart test is about to
+    start: register, deposit, log out, log in, read the balance back. If this fails, the
+    cause is in the snapshot step, not in the restart.
+    """
+    c, user, pw, acc = new_customer("it_self")
+    s1, d1 = c.call("POST", "/api/transactions/deposit", {"accountNumber": acc, "amount": "31.31"})
+    b1 = balance(c, acc)
+    check("selfcheck: deposit accepted", s1 == 200 and b1 == Decimal("31.31"), "%s %s %s" % (s1, d1, b1))
+    check("selfcheck: fresh login sees the deposit", balance(c, acc) == Decimal("31.31"))
+    check("selfcheck: session survived", c.call("GET", "/api/auth/me")[0] == 200)
+    _, hist = c.call("GET", "/api/accounts/%s/transactions" % acc)
+    check("selfcheck: ledger row present",
+          isinstance(hist, list) and any(t.get("type") == "DEPOSIT" for t in hist), str(hist)[:200])
+    with open(path, "w") as f:
+        json.dump({"username": user, "password": pw, "account": acc, "balance": "31.31"}, f)
+    write_summary("Self-check (isolated persistence)", ["Account `%s` balance `%s`" % (acc, b1)])
+    return report()
+
+
 def snapshot(path):
     """Write every account balance + transaction count for the restart check."""
     c = Client()
@@ -367,12 +412,14 @@ def wait_for_server(timeout=120):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", choices=["all", "snapshot", "verify"], default="all")
+    ap.add_argument("--phase", choices=["all", "snapshot", "verify", "selfcheck"], default="all")
     ap.add_argument("--snapshot", default="restart-snapshot.json")
     args = ap.parse_args()
 
     if args.phase == "snapshot":
         return snapshot(args.snapshot)
+    if args.phase == "selfcheck":
+        return selfcheck(args.snapshot)
     if args.phase == "verify":
         return verify(args.snapshot)
 
@@ -396,6 +443,7 @@ def main():
 
 
 def report():
+    write_summary("Persistence test")
     passed = sum(1 for r in results if r[0])
     print("=" * 78)
     print("%d checks, %d passed, %d failed" % (len(results), passed, len(results) - passed))

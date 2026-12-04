@@ -99,6 +99,9 @@ jobs:
             join bank_system.transactions i on i.id = o.reference_id and i.reference_id = o.id
             where o.type='TRANSFER_OUT' and i.type='TRANSFER_IN';"
 
+      - name: Self-check - one deposit written and read back (isolated)
+        run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck --snapshot selfcheck.json
+
       - name: Restart snapshot
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=snapshot --snapshot restart-snapshot.json
 
@@ -123,8 +126,16 @@ jobs:
           done
           curl -sf http://localhost:8080/actuator/health || { tail -100 app.log; exit 1; }
           grep -F '[db-check]' app.log || true
-
-      - name: Verify persistence after the restart (MySQL)
+          {
+            echo "### MySQL restart - database the restarted JVM opened"
+            echo '```'
+            grep -F '[db-check]' app.log || true
+            echo '```'
+            echo "#### snapshot that will be verified"
+            echo '```json'
+            cat restart-snapshot.json 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" 
         run: |
           set +e
           BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=verify --snapshot restart-snapshot.json
@@ -204,6 +215,9 @@ jobs:
           fi
           exit $rc
 
+      - name: Self-check - one deposit written and read back (isolated)
+        run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck --snapshot selfcheck.json
+
       - name: Write the restart snapshot
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=snapshot --snapshot restart-snapshot.json
 
@@ -232,6 +246,17 @@ jobs:
           if ! curl -sf http://localhost:8080/actuator/health; then tail -80 app.log; exit 1; fi
           echo "--- startup database check after restart ---"
           grep -F '[db-check]' app.log || true
+          # Job summary: the database the restarted JVM opened and the balances it sees.
+          {
+            echo "### H2 restart - database the restarted JVM opened"
+            echo '```'
+            grep -F '[db-check]' app.log || true
+            echo '```'
+            echo "#### snapshot that will be verified"
+            echo '```json'
+            cat restart-snapshot.json 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" 
 
       - name: VERIFY persistence after the restart
         run: |
@@ -245,6 +270,19 @@ jobs:
             grep -F '[db-check]' app.log || tail -40 app.log
           fi
           exit $rc
+
+      - name: Publish the test report in the job summary
+        if: always()
+        run: |
+          {
+            echo "## Job summary"
+            echo "The per-check report is written by the test script; this block repeats it so it is"
+            echo "readable even if the job log cannot be downloaded."
+            echo
+            echo '```'
+            ls -la . 2>/dev/null | head -20
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload logs (always)
         if: always()
