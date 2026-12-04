@@ -303,8 +303,12 @@ def snapshot(path):
         c.logout()
     # a probe account the verify phase re-reads
     c, user, pw, acc = new_customer("it_restart")
-    c.call("POST", "/api/transactions/deposit", {"accountNumber": acc, "amount": "77.77"})
-    data["probe"] = {"username": user, "password": pw, "account": acc, "balance": "77.77"}
+    status, dep = c.call("POST", "/api/transactions/deposit", {"accountNumber": acc, "amount": "77.77"})
+    probed = balance(c, acc)
+    if status != 200 or probed != Decimal("77.77"):
+        print("::error title=Snapshot could not write the probe::status=%s body=%s balance=%s" % (status, dep, probed))
+        raise SystemExit("the probe deposit did not persist; refusing to write a misleading snapshot")
+    data["probe"] = {"username": user, "password": pw, "account": acc, "balance": str(probed)}
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
     print("snapshot written to", path, "->", json.dumps(data["probe"]))
@@ -336,12 +340,14 @@ def verify(path):
     c2 = Client()
     ok_all &= c2.login(p["username"], p["password"])[0] == 200
     check("restart: probe customer can still log in", c2.call("GET", "/api/auth/me")[0] == 200)
-    check("restart: probe balance still %s" % p["balance"], balance(c2, p["account"]) == dec(p["balance"]))
+    probed = balance(c2, p["account"])
+    check("restart: probe balance still %s" % p["balance"], probed == dec(p["balance"]), probed)
     _, hist = c2.call("GET", "/api/accounts/%s/transactions" % p["account"])
     if not isinstance(hist, list):
         check("restart: probe ledger readable", False, str(hist)[:200])
         hist = []
-    check("restart: probe ledger still has the deposit", any(t["type"] == "DEPOSIT" for t in hist))
+    check("restart: probe ledger still has the deposit", any(t["type"] == "DEPOSIT" for t in hist),
+          "rows=%d types=%s" % (len(hist), [t.get("type") for t in hist][:5]))
     return report()
 
 
