@@ -49,6 +49,9 @@ jobs:
           distribution: temurin
           cache: maven
 
+      - name: Guard - the H2 startup schema must never write data
+        run: python3 .github/check-h2-schema-writes.py
+
       - name: Build the jar
         run: mvn -B -f backend/pom.xml -DskipTests package
 
@@ -206,6 +209,9 @@ jobs:
           java-version: '17'
           distribution: temurin
           cache: maven
+
+      - name: Guard - the H2 startup schema must never write data
+        run: python3 .github/check-h2-schema-writes.py
 
       - name: Build the jar (backend/pom.xml)
         run: mvn -B -f backend/pom.xml -DskipTests package
