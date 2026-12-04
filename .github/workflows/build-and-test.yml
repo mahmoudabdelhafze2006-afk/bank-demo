@@ -135,7 +135,9 @@ jobs:
             echo '```json'
             cat restart-snapshot.json 2>/dev/null || true
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY" 
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify persistence after the restart (MySQL)
         run: |
           set +e
           BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=verify --snapshot restart-snapshot.json
@@ -256,7 +258,7 @@ jobs:
             echo '```json'
             cat restart-snapshot.json 2>/dev/null || true
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY" 
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: VERIFY persistence after the restart
         run: |
