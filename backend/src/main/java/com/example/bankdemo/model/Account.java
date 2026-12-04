@@ -7,9 +7,15 @@ import java.time.LocalDateTime;
 /**
  * One row of the {@code accounts} table.
  *
- * <p>This entity is the ONLY source of truth for a balance: it is loaded from the database inside
- * a transaction with a row lock, changed, and written back with an UPDATE. Nothing in the browser
- * and no field in a service ever holds a balance that did not come from this row.</p>
+ * <p>The row is the ONLY source of truth for a balance: it is loaded from the database inside a
+ * transaction with a row lock and is re-read after every change. Nothing in the browser and no
+ * field in a service ever holds a balance that did not come from this row.</p>
+ *
+ * <p>Consequence: this entity is only ever used to <em>read</em>, to <em>lock</em> and to
+ * <em>validate</em> an account. The balance is never written by assigning to
+ * {@link #balance} and saving the entity; it changes through the single atomic statement in
+ * {@code AccountRepository.applyDelta}. Reading the field after such a statement gives the
+ * current database value because that query clears the persistence context.</p>
  */
 @Entity
 @Table(name = "accounts")
