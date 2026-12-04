@@ -99,6 +99,21 @@ jobs:
             join bank_system.transactions i on i.id = o.reference_id and i.reference_id = o.id
             where o.type='TRANSFER_OUT' and i.type='TRANSFER_IN';"
 
+      - name: Install puppeteer (browser test)
+        run: npm install --silent --no-audit --no-fund puppeteer
+
+      - name: Browser end-to-end test of the real interface (headless Chrome)
+        run: |
+          set +e
+          BASE=http://localhost:8080 node tests/ui_e2e.js
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "::error title=UI e2e failed::exit code $rc"
+            # keep the failure reason in the job summary as well
+            { echo "### UI e2e failure (exit $rc)"; echo '```'; echo "see the step log in this job"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $rc
+
       - name: Self-check - one deposit written and read back (isolated)
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck --snapshot selfcheck.json
 
@@ -220,6 +235,21 @@ jobs:
           fi
           exit $rc
 
+      - name: Install puppeteer (browser test)
+        run: npm install --silent --no-audit --no-fund puppeteer
+
+      - name: Browser end-to-end test of the real interface (headless Chrome)
+        run: |
+          set +e
+          BASE=http://localhost:8080 node tests/ui_e2e.js
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "::error title=UI e2e failed::exit code $rc"
+            # keep the failure reason in the job summary as well
+            { echo "### UI e2e failure (exit $rc)"; echo '```'; echo "see the step log in this job"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $rc
+
       - name: Self-check - one deposit written and read back (isolated)
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck --snapshot selfcheck.json
 
@@ -266,10 +296,6 @@ jobs:
       - name: Self-check after the restart (fresh JVM reads data written by the old one)
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck-verify --snapshot selfcheck.json
 
-      - name: Browser end-to-end test of the real interface (headless Chrome)
-        run: |
-          npm install --silent --no-audit --no-fund puppeteer
-          BASE=http://localhost:8080 node tests/ui_e2e.js
 
       - name: VERIFY persistence after the restart
         run: |
