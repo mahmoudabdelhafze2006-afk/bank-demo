@@ -362,21 +362,31 @@ def main():
     print("Testing the running application at", BASE)
     print("=" * 78)
 
-    test_register_login_logout()
-    test_deposit_persists()
-    test_withdraw_persists()
-    test_transfer_two_accounts()
-    test_failure_scenarios()
-    test_idempotency()
+    # Each scenario runs even if an earlier one raises, so one failure does not hide the rest.
+    for scenario in (test_register_login_logout, test_deposit_persists, test_withdraw_persists,
+                     test_transfer_two_accounts, test_failure_scenarios, test_idempotency):
+        try:
+            scenario()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            check(scenario.__name__ + " completed without an exception", False, repr(e))
 
+    return report()
+
+
+def report():
     passed = sum(1 for r in results if r[0])
     print("=" * 78)
     print("%d checks, %d passed, %d failed" % (len(results), passed, len(results) - passed))
     if passed != len(results):
+        # a single-line summary so the reason survives in CI annotations even if
+        # the full log cannot be downloaded
+        failures = ["%s | %s" % (n, d) for ok, n, d in results if not ok]
+        print("::error title=Persistence test failures::" + " ;; ".join(failures)[:3900])
         print("\nFAILED CHECKS:")
-        for ok, name, detail in results:
-            if not ok:
-                print(" -", name, "|", detail)
+        for f in failures:
+            print(" -", f)
         return 1
     print("ALL CHECKS PASSED - balances, ledger and transfers are persisted in the database.")
     return 0
