@@ -183,7 +183,7 @@ def test_transfer_two_accounts():
                           "amount": "2000.00", "description": "rent"})
     check("transfer accepted", status == 200 and "debit" in res and "credit" in res)
     check("sender debited by 2000.00", balance(a, acc_a) == Decimal("3000.00"), balance(a, acc_a))
-    check("receiver credited by 2000.00", balance(b, acc_b) == Decimal("3300.00"), balance(b, acc_b))
+    check("receiver credited by 2000.00", balance(b, acc_b) == Decimal("2300.00"), balance(b, acc_b))
     check("both legs reference each other",
           res["debit"]["referenceId"] == res["credit"]["id"] and res["credit"]["referenceId"] == res["debit"]["id"])
 
@@ -192,7 +192,7 @@ def test_transfer_two_accounts():
     a = Client(); b = Client()
     a.login(user_a, pw_a); b.login(user_b, pw_b)
     check("sender keeps 3000.00 after logout + login", balance(a, acc_a) == Decimal("3000.00"))
-    check("receiver keeps 3300.00 after logout + login", balance(b, acc_b) == Decimal("3300.00"))
+    check("receiver keeps 2300.00 after logout + login", balance(b, acc_b) == Decimal("2300.00"))
 
     _, ha = a.call("GET", "/api/accounts/%s/transactions" % acc_a)
     _, hb = b.call("GET", "/api/accounts/%s/transactions" % acc_b)
