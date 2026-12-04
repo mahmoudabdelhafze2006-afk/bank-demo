@@ -1,6 +1,6 @@
 # Postman collection — FR-13
 
-`postman_collection.json` covers every endpoint of the REST API (33 requests, 47 assertions).
+`postman_collection.json` covers every endpoint of the REST API.
 It requires the app to be running (default `http://localhost:8080`).
 
 **In Postman:** Import → drop the file → set the `baseUrl` variable → start with
@@ -14,7 +14,7 @@ npm i -g newman
 newman run api/postman_collection.json --env-var baseUrl=http://localhost:8080
 ```
 
-Expected: `requests 34 · assertions 47 · failed 0`.
+Expected: every request passes (`failed 0`). The collection is a regression smoke test.
 
 Notes
 - `{{accountNumber}}` and `{{newUserId}}` are filled automatically by the earlier requests.

@@ -1,3 +1,4 @@
+-- Roll back migration 001 (removes only what migration 001 added).
 USE bank_system;
 DROP TRIGGER IF EXISTS trg_audit_log_no_update;
 DROP TRIGGER IF EXISTS trg_audit_log_no_delete;

@@ -1,7 +1,24 @@
--- PROPOSED additive migration (NOT required to run the app; the app works on the original schema).
--- Purpose: enforce in the database what the app already enforces in code.
--- Only adds CHECK constraints and triggers. No column or table is changed, dropped or renamed.
--- Review it with your instructor before applying. Roll back with db/proposed_migration_001_rollback.sql
+-- =============================================================================
+--  Migration 001 - OPTIONAL, additive, non-destructive, reversible.
+--
+--  The application enforces all of this in code already (guarded UPDATE, no
+--  update/delete endpoints). This migration repeats it as a database guarantee
+--  for direct SQL clients:
+--     * accounts.balance can never go negative
+--     * transactions.amount is always positive
+--     * audit_log cannot be edited or deleted
+--     * transactions cannot be deleted, and the ONLY update allowed is linking
+--       the two legs of a transfer (reference_id NULL -> value), which the app does
+--
+--  Nothing is dropped, renamed or rewritten. Existing rows stay untouched.
+--  Not required for the application to run.
+--
+--  Apply:     mysql -u root -p bank_system < database/mysql/migrations/001_add_ledger_integrity_constraints.sql
+--  Roll back: database/mysql/migrations/001_add_ledger_integrity_constraints_rollback.sql
+--
+--  WARNING: the triggers block DELETEs, which also blocks "reset the data" scripts.
+--  Roll them back first if you ever want to reload the sample dump.
+-- =============================================================================
 USE bank_system;
 
 -- NFR-11 / US-04: balance can never be negative, amounts are always positive

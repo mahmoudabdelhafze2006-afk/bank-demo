@@ -50,21 +50,27 @@ if "%DB_PASSWORD%"=="" (
 
 if "%HAS_DB%"=="0" (
   echo ==^> استيراد السكيما والبيانات ^(أول مرة فقط^)
-  call :import db\bank_system_sample.sql || (echo [x] فشل استيراد السكيما & pause & exit /b 1)
-  call :import db\demo-passwords.sql     || (echo [x] فشل استيراد الباسوردات & pause & exit /b 1)
+  call :import database\mysql\bank_system_sample.sql || (echo [x] فشل استيراد السكيما & pause & exit /b 1)
+  call :import database\mysql\demo-passwords.sql     || (echo [x] فشل استيراد الباسوردات & pause & exit /b 1)
   echo [ok] البيانات جاهزة - الباسورد للجميع: Demo@1234
 ) else (
   echo [ok] قاعدة %DB_NAME% موجودة بالفعل - مش هلمس بياناتك
 )
 
-REM ---------- 5) تشغيل التطبيق ----------
+REM ---------- 5) بناء الـ backend لو مش مبني ----------
+if not exist "backend\target\bank-demo-1.0.0.jar" (
+  echo ==^> بناء التطبيق أول مرة ^(بيحمّل المكتبات مرة واحدة^)
+  call mvn -B -q -f backend\pom.xml -DskipTests package || (echo [x] فشل البناء & pause & exit /b 1)
+)
+
+REM ---------- 6) تشغيل التطبيق ----------
 set DB_URL=jdbc:mysql://127.0.0.1:3306/%DB_NAME%?useSSL=false^&allowPublicKeyRetrieval=true^&serverTimezone=UTC
 set DB_USERNAME=%DB_USER%
 echo.
 echo ==^> التطبيق شغال على http://localhost:%PORT%   ^(Ctrl+C للإيقاف^)
 echo     customer1 / teller1 / manager1 / admin1 / auditor1  -  الباسورد Demo@1234
 echo.
-call mvn -q spring-boot:run
+java -jar "backend\target\bank-demo-1.0.0.jar"
 pause
 exit /b 0
 

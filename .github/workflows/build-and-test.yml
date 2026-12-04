@@ -266,6 +266,11 @@ jobs:
       - name: Self-check after the restart (fresh JVM reads data written by the old one)
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck-verify --snapshot selfcheck.json
 
+      - name: Browser end-to-end test of the real interface (headless Chrome)
+        run: |
+          npm install --silent --no-audit --no-fund puppeteer
+          BASE=http://localhost:8080 node tests/ui_e2e.js
+
       - name: VERIFY persistence after the restart
         run: |
           set +e

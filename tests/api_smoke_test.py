@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end API checks against a running instance (stdlib only).
 Usage: BASE=http://localhost:8090 python3 tests/api_smoke_test.py
-Needs the sample data loaded and db/demo-passwords.sql applied. It changes balances (adds rows); reload the sample dump to reset."""
+Needs the sample data loaded and database/mysql/demo-passwords.sql applied. It changes balances (adds rows); reload the sample dump to reset."""
 import json, os, sys, threading, time, urllib.request, urllib.error, http.cookiejar
 from decimal import Decimal
 

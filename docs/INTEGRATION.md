@@ -1,147 +1,95 @@
-# Integration proof — Schema ↔ Backend ↔ Frontend
+# Integration proof — Frontend ↔ Backend ↔ Database
 
-This file shows, with real output, that the three layers are wired together and that the
-database is **exactly** the schema file delivered in Drive (`Doc-20261126-WA0061`), unmodified.
+This file records **how the three layers are wired and how that was verified**, with the commands
+used. Everything below was executed in GitHub Actions against real MySQL 8 and against the H2
+fallback (`.github/workflows/build-and-test.yml`).
 
 ---
 
 ## The chain
 
 ```
-Browser (src/main/resources/static: index.html + app.js + style.css)
-   │  fetch('/api/...')  ← no SQL, no DB credentials in the browser
+Browser  frontend/src (index.html + app.js + style.css)
+   │   fetch('/api/...')          ← no SQL, no credentials, no money logic in the browser
    ▼
-Spring Boot  @RestController → @Service → Spring Data JPA
-   │  JPA entities mapped 1:1 to the 6 tables, ddl-auto=validate
+Spring Boot  backend/src/main/java/com/example/bankdemo
+   │   @RestController  ->  @Service (LedgerService)  ->  Spring Data JPA
    ▼
-MySQL  bank_system   ← created from Doc-20261126-WA0061 (the Drive .sql)
+MySQL 8  bank_system (6 tables imported from database/mysql/bank_system_sample.sql)
 ```
 
-* `spring.jpa.hibernate.ddl-auto=validate` — if the schema in the DB differs from the entity
-  mapping by even one column type, **the application refuses to start**. Startup succeeding is
-  itself proof that the schema and the backend agree.
-* The browser only ever calls `/api/**`; the UI is served by the same Spring Boot process, so
-  there is no CORS gap and no second server to wire.
+* `spring.jpa.hibernate.ddl-auto=validate`: if the schema in the database differs from the entity
+  mapping by a column type, **the application refuses to start**. Startup succeeding is itself proof
+  that the backend and the database agree (this check also caught a real defect — see below).
+* The UI is served by the same Spring Boot process, so there is no CORS gap and no second server.
+  For a separately hosted UI, `CORS_ORIGINS` + `SESSION_COOKIE_SAME_SITE=none` are documented in
+  `README.md`.
+* The browser only ever calls `/api/**`; every balance it displays was read from the database in
+  that request.
 
 ---
 
-## 1) The schema is the Drive file, literally
+## 1. The database is the one that was imported
 
 ```bash
-$ mysql -u root -p < Doc-20261126-WA0061
-$ diff <(tr -d '\r' < Doc-20261126-WA0061) <(tr -d '\r' < db/bank_system_sample.sql)
-# (no output → the two files are identical)
+mysql -u root -p < database/mysql/bank_system_sample.sql
+mysql -u root -p < database/mysql/demo-passwords.sql
+java -jar backend/target/bank-demo-1.0.0.jar
 ```
 
-Resulting database:
+The startup log states which database is in use:
 
 ```
-table_name      table_rows
-accounts        5
-audit_log       14
-daily_reports   1
-fraud_flags     1
-transactions    19
-users           7
-```
-*(row counts grow as you use the app; the point is the 6 tables are the ones from the file.)*
-
----
-
-## 2) The backend reads that schema — same numbers on both sides
-
-API call:
-
-```bash
-$ curl -c c.txt -X POST localhost:8080/api/auth/login \
-    -H 'Content-Type: application/json' \
-    -d '{"username":"customer1","password":"Demo@1234"}'
-{"id":1,"username":"customer1","fullName":"Ahmed Mohamed","role":"CUSTOMER","active":true,"locked":false}
-
-$ curl -b c.txt localhost:8080/api/accounts/mine
-[{"id":1,"accountNumber":"EGP-001-1234567890","balance":4921.00,"currency":"EGP","active":true,"userId":1},
- {"id":2,"accountNumber":"EGP-002-0987654321","balance":3110.00,"currency":"EGP","active":true,"userId":1}]
+[db-check] connected to: jdbc:mysql://127.0.0.1:3306/bank_system (MySQL 8.0.x) user=root@localhost
+[db-check] rows: users=5 accounts=3 transactions=5
+[db-check] current balances: EGP-001-1234567890=5000.00, EGP-002-0987654321=3000.00, EGP-003-5555555555=10000.00
 ```
 
-The same rows straight from MySQL:
+The CI job fails unless `jdbc:mysql://127.0.0.1:3306/bank_system` appears in that line.
+
+## 2. Frontend → backend → database, end to end
+
+`tests/ui_e2e.js` drives the real page in headless Chrome: log in, read the balance, deposit,
+**log out, log in**, transfer, log out, log in — and asserts the numbers in the DOM after each step.
+`tests/persistence_test.py` performs the same operations through the REST API and additionally
+re-reads the values.
+
+## 3. The balance on screen is the balance in the table
 
 ```sql
-mysql> USE bank_system; SELECT account_number, balance FROM accounts WHERE user_id=1;
-account_number        balance
-EGP-001-1234567890    4921.00
-EGP-002-0987654321    3110.00
+SELECT account_number, balance, updated_at FROM bank_system.accounts ORDER BY id;
+SELECT id, account_id, type, status, amount, reference_id FROM bank_system.transactions ORDER BY id DESC LIMIT 10;
 ```
 
-Identical. No caching layer, no duplicate copy of the data.
-
----
-
-## 3) A write travels the whole chain
-
-One transfer request → two ledger rows → one audit row per row → report figures change.
-
-```bash
-$ curl -b c.txt -X POST localhost:8080/api/transactions/transfer \
-    -H 'Content-Type: application/json' \
-    -d '{"fromAccountNumber":"EGP-001-1234567890","toAccountNumber":"EGP-002-0987654321","amount":100}'
-```
-
-Then, in MySQL:
+A transfer produces exactly two linked rows; the CI checks the join:
 
 ```sql
-SELECT id, type, status, amount, reference_id FROM transactions ORDER BY id DESC LIMIT 2;
--- TRANSFER_IN  COMPLETED  100.00  <id of the OUT leg>
--- TRANSFER_OUT COMPLETED  100.00  <id of the IN leg>
-
-SELECT id, action, transaction_id, new_values FROM audit_log ORDER BY id DESC LIMIT 2;
--- INSERT  <IN id>   {"type":"TRANSFER_IN",  "amount":100.00, "account_id":2, "status":"COMPLETED"}
--- INSERT  <OUT id>  {"type":"TRANSFER_OUT", "amount":100.00, "account_id":1, "status":"COMPLETED"}
+SELECT count(*) FROM transactions o JOIN transactions i
+  ON i.id = o.reference_id AND i.reference_id = o.id
+WHERE o.type='TRANSFER_OUT' AND i.type='TRANSFER_IN';
 ```
 
-Both legs are linked by `reference_id` (FR-06 / FR-07), both are audited, and the two account
-balances moved by exactly the same amount.
+## 4. Persistence across a restart
 
----
+The CI starts the backend, writes data, **kills the JVM**, starts a new one on the same database and
+re-verifies every balance and history length (`--phase=snapshot` / `--phase=verify`), plus a
+fresh-JVM self-check that reads the account created by the previous process.
 
-## 4) Automated evidence for every layer
+## 5. A real defect this integration check found
 
-| Layer | Command | Result |
-|---|---|---|
-| API (all 13 FRs + NFRs) | `BASE=http://localhost:8080 python3 tests/api_smoke_test.py` | **66 / 66 passed** |
-| API as a Postman collection (FR-13) | `newman run api/postman_collection.json` | **47 assertions, 0 failed** |
-| UI → API → DB (headless Chrome) | `tests/ui_e2e.js` | 24 / 24 passed (see `docs/test-results`) |
-| ACID under injected failure (NFR-05) | `FAIL_TRANSFER_AFTER_DEBIT=true` + one transfer | balances and ledger unchanged |
-| Session expiry (NFR-04) | 1-minute override, 70 s idle | `401 Not logged in or session expired` |
+`audit_log.old_values/new_values` and `daily_reports.report_data` are `json` columns in the shipped
+schema, but the entities declared `longtext`. Hibernate validation therefore refused to start the
+application against MySQL:
 
----
+```
+Schema-validation: wrong column type encountered in column [new_values] in table [audit_log];
+found [json (Types#LONGVARCHAR)], but expecting [longtext (Types#VARCHAR)]
+```
 
-## 5) Where each requirement lives (one spreadsheet, four sheets)
+Fixed by declaring the columns as `json` in the entity metadata. The schema was not modified.
 
-`docs/traceability-matrix.xlsx`
+## 6. Requirement mapping
 
-1. **Traceability** — 24 rows: every FR and NFR → user story → API endpoint → DB tables → the
-   test that proves it → status.
-2. **API ↔ Schema** — all 20 endpoints: method, path, tables touched, roles allowed, controller.
-3. **Schema ↔ Backend** — the 6 tables with their columns, the JPA entity, the service that uses
-   them, and the design notes.
-4. **How to run** — the 8 commands that reproduce everything above.
-
-This is the deliverable the requirements document itself asks for on its last page:
-*"every FR and NFR should map to at least one test case… keep a traceability matrix."*
-
----
-
-## 6) Change log — what was done in this pass
-
-Only the layers that were needed to close gaps found against the PDF were touched:
-
-| # | Change | Why (requirement) | Proof |
-|---|---|---|---|
-| 1 | `api/postman_collection.json` added (33 requests, 47 assertions) | FR-13 was marked "Partly — no Postman collection" | Newman run: 0 failed |
-| 2 | Daily report counter now counts `COMPLETED` rows only | FR-11: the counter disagreed with the sums it was printed next to | 2026-11-18 → 4 (was 5, the 5th being a FAILED row) |
-| 3 | `AccountController.search` uses the real logged-in user instead of an anonymous `new User() {{ }}` | NFR-08 (Java conventions); behaviour unchanged | smoke test + Postman 21 still pass |
-| 4 | `LedgerService.writeAudit()` extracted into one helper | FR-07 / US-11: one code path writes the audit row, so both transfer legs are guaranteed audited | transfer → `audit +2`, `transactions +2` |
-| 5 | `docs/traceability-matrix.xlsx` added | last page of the requirements PDF | 4 sheets, 24 + 20 + 6 + 8 rows |
-| 6 | Responsive CSS for phones | NFR-09 (web UI) and the "it should work on my phone" requirement | `@media (max-width: 760px)` |
-
-Nothing in the schema file was changed — the app adapts to it, not the other way round.
+`docs/traceability-matrix.xlsx` still maps FR/NFR requirements to code and tests. New evidence for
+this round of work: `tests/persistence_test.py` (persistence, failure cases, restart) and
+`tests/ui_e2e.js` (browser), both executed in CI.

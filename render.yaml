@@ -8,7 +8,7 @@ services:
   - type: web
     name: bank-demo
     runtime: docker
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./Dockerfile       # builds backend/ and loads the sample data once
     plan: free                 # upgrade to "starter" if you want a disk
     healthCheckPath: /actuator/health
     autoDeploy: true
@@ -19,6 +19,11 @@ services:
         value: /app/data/bank_system
       - key: JAVA_OPTS
         value: -XX:MaxRAMPercentage=75
+      # --- data persistence -------------------------------------------------
+      # Without a disk the container filesystem (and the database) is recreated on
+      # every deploy. Add a Render Disk mounted at /app/data (paid plan) - see below.
+      # To use a managed MySQL instead, delete SPRING_PROFILES_ACTIVE/DB_PATH and set:
+      #   DB_URL, DB_USERNAME, DB_PASSWORD
 
     # ------------------------------------------------------------------------
     #  PERSISTENT DATA (optional, needs plan: starter or higher)

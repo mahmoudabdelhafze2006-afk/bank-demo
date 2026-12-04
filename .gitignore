@@ -26,3 +26,4 @@ node_modules/
 
 # prebuilt launcher jar - build it with build.sh / build.bat, do not commit it
 windows/bank-demo.jar
+__pycache__/
