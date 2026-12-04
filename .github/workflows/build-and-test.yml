@@ -137,6 +137,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Self-check after the restart (fresh JVM reads data written by the old one)
+        run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck-verify --snapshot selfcheck.json
+
       - name: Verify persistence after the restart (MySQL)
         run: |
           set +e
@@ -259,6 +262,9 @@ jobs:
             cat restart-snapshot.json 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Self-check after the restart (fresh JVM reads data written by the old one)
+        run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck-verify --snapshot selfcheck.json
 
       - name: VERIFY persistence after the restart
         run: |

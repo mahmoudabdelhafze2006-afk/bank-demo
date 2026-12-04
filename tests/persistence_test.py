@@ -301,11 +301,13 @@ def write_summary(title, extra_lines=None):
         f.write("\n")
 
 
-def selfcheck(path):
+def selfcheck(phase):
     """
-    The smallest possible persistence proof, run right where a restart test is about to
-    start: register, deposit, log out, log in, read the balance back. If this fails, the
-    cause is in the snapshot step, not in the restart.
+    A small, fully independent persistence proof that can be started in a FRESH JVM after
+    the restart (no snapshot file needed):
+        --phase=selfcheck                     writes accounts, prints their numbers/balances
+        --phase=selfcheck-verify --snapshot X reads them back and must find them unchanged
+    It writes its own state file, so it never depends on the bigger restart snapshot.
     """
     c, user, pw, acc = new_customer("it_self")
     s1, d1 = c.call("POST", "/api/transactions/deposit", {"accountNumber": acc, "amount": "31.31"})
@@ -316,9 +318,29 @@ def selfcheck(path):
     _, hist = c.call("GET", "/api/accounts/%s/transactions" % acc)
     check("selfcheck: ledger row present",
           isinstance(hist, list) and any(t.get("type") == "DEPOSIT" for t in hist), str(hist)[:200])
-    with open(path, "w") as f:
+    with open(phase, "w") as f:
         json.dump({"username": user, "password": pw, "account": acc, "balance": "31.31"}, f)
     write_summary("Self-check (isolated persistence)", ["Account `%s` balance `%s`" % (acc, b1)])
+    return report()
+
+
+def selfcheck_verify(path):
+    """Runs in a fresh JVM: the account and its money must still be there."""
+    with open(path) as f:
+        st = json.load(f)
+    c = Client()
+    check("selfcheck-verify: customer can log in after the restart", c.login(st["username"], st["password"])[0] == 200)
+    got = balance(c, st["account"])
+    check("selfcheck-verify: balance still %s after the restart" % st["balance"], got == dec(st["balance"]), got)
+    _, hist = c.call("GET", "/api/accounts/%s/transactions" % st["account"])
+    rows = hist if isinstance(hist, list) else []
+    check("selfcheck-verify: the deposit is still in the history",
+          any(t.get("type") == "DEPOSIT" and dec(t.get("amount", 0)) == dec(st["balance"]) for t in rows),
+          [t.get("type") for t in rows][:5])
+    _, accts = c.call("GET", "/api/accounts/mine")
+    check("selfcheck-verify: the account is listed for the customer",
+          isinstance(accts, list) and any(a["accountNumber"] == st["account"] for a in accts))
+    write_summary("Self-check after restart (fresh JVM)", ["Account `%s` balance `%s`" % (st["account"], got)])
     return report()
 
 
@@ -412,7 +434,7 @@ def wait_for_server(timeout=120):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", choices=["all", "snapshot", "verify", "selfcheck"], default="all")
+    ap.add_argument("--phase", choices=["all", "snapshot", "verify", "selfcheck", "selfcheck-verify"], default="all")
     ap.add_argument("--snapshot", default="restart-snapshot.json")
     args = ap.parse_args()
 
@@ -420,6 +442,8 @@ def main():
         return snapshot(args.snapshot)
     if args.phase == "selfcheck":
         return selfcheck(args.snapshot)
+    if args.phase == "selfcheck-verify":
+        return selfcheck_verify(args.snapshot)
     if args.phase == "verify":
         return verify(args.snapshot)
 
