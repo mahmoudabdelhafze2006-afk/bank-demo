@@ -329,15 +329,23 @@ jobs:
       - name: Diagnose the H2 database after the restart
         if: always()
         run: |
-          H2_JAR="$(find ~/.m2 -name 'h2-*.jar' | head -1)"
-          echo "files in ./data:"; ls -l data || true
-          echo "--- accounts as stored in the database file ---"
-          java -cp "$H2_JAR" org.h2.tools.Shell \
-            -url "jdbc:h2:file:./data/bank_system;MODE=LEGACY;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE" \
-            -user sa -sql "SELECT id, account_number, balance FROM accounts ORDER BY id; SELECT count(*) AS txs FROM transactions;" \
-            || echo "Shell failed"
-          echo "--- schema-init log lines from the restarted JVM ---"
-          grep -E "Executed SQL script|bank_system_h2_schema|spring.sql.init|db-check" app.log | head -20 || true
+          {
+            echo "### H2 after restart - db-check lines of the NEW JVM"
+            echo '```'
+            grep -F '[db-check]' app.log || true
+            echo '```'
+            echo "#### snapshot that is about to be verified"
+            echo '```json'
+            cat restart-snapshot.json 2>/dev/null || true
+            echo '```'
+            echo "#### accounts as returned by the running API (admin login)"
+            echo '```'
+            curl -s -c /tmp/c.txt -X POST http://localhost:8080/api/auth/login \
+              -H 'Content-Type: application/json' -d '{"username":"customer1","password":"Demo@1234"}' >/dev/null
+            curl -s -b /tmp/c.txt http://localhost:8080/api/accounts/mine || true
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: VERIFY persistence after the restart
         run: |
