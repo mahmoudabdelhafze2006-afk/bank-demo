@@ -311,6 +311,19 @@ jobs:
         run: BASE=http://localhost:8080 python3 tests/persistence_test.py --phase=selfcheck-verify --snapshot selfcheck.json
 
 
+      - name: Diagnose the H2 database after the restart
+        if: always()
+        run: |
+          H2_JAR="$(find ~/.m2 -name 'h2-*.jar' | head -1)"
+          echo "files in ./data:"; ls -l data || true
+          echo "--- accounts as stored in the database file ---"
+          java -cp "$H2_JAR" org.h2.tools.Shell \
+            -url "jdbc:h2:file:./data/bank_system;MODE=LEGACY;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE" \
+            -user sa -sql "SELECT id, account_number, balance FROM accounts ORDER BY id; SELECT count(*) AS txs FROM transactions;" \
+            || echo "Shell failed"
+          echo "--- schema-init log lines from the restarted JVM ---"
+          grep -E "Executed SQL script|bank_system_h2_schema|spring.sql.init|db-check" app.log | head -20 || true
+
       - name: VERIFY persistence after the restart
         run: |
           set +e
