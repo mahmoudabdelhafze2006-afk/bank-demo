@@ -52,6 +52,12 @@ jobs:
       - name: Build the jar
         run: mvn -B -f backend/pom.xml -DskipTests package
 
+      - name: Check that the jar contains the schema AND the user interface
+        run: |
+          unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'db/bank_system_h2_schema.sql'
+          unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'static/index.html'
+          unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'static/app.js'
+
       - name: Import the MySQL schema exactly as the README says
         run: |
           mysql -h 127.0.0.1 -uroot -p"$DB_PASSWORD" < database/mysql/bank_system_sample.sql
@@ -199,8 +205,11 @@ jobs:
       - name: Build the jar (backend/pom.xml)
         run: mvn -B -f backend/pom.xml -DskipTests package
 
-      - name: Check that the H2 schema was packaged into the jar
-        run: unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'db/bank_system_h2_schema.sql'
+      - name: Check that the jar contains the schema AND the user interface
+        run: |
+          unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'db/bank_system_h2_schema.sql'
+          unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'static/index.html'
+          unzip -l backend/target/bank-demo-1.0.0.jar | grep -q 'static/app.js'
 
       - name: Create a brand-new H2 database once (schema + sample data)
         run: |
@@ -220,6 +229,11 @@ jobs:
           done
           curl -sf http://localhost:8080/actuator/health || { tail -80 app.log; exit 1; }
           grep -F '[db-check]' app.log || true
+
+      - name: The backend serves the interface
+        run: |
+          curl -sf http://localhost:8080/ | grep -q 'id="loginForm"'
+          curl -sf http://localhost:8080/app.js | head -3
 
       - name: Existing regression smoke test (39 endpoints/assertions)
         run: BASE=http://localhost:8080 python3 tests/api_smoke_test.py

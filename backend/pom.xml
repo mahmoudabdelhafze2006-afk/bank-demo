@@ -43,6 +43,13 @@
           <include>bank_system_h2_schema.sql</include>
         </includes>
       </resource>
+      <!-- The frontend lives in frontend/src (one copy, edited there) and is packaged
+           into the jar as Spring Boot's static content, so the same jar serves the UI
+           on every device that can reach the backend. -->
+      <resource>
+        <directory>../frontend/src</directory>
+        <targetPath>static</targetPath>
+      </resource>
     </resources>
     <plugins>
       <plugin>
